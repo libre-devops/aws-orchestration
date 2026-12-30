@@ -1,0 +1,9 @@
+# An account that Terraform may close. Checked against the schema only: the accounts module warns
+# about it, and a test cannot expect a warning from inside a module.
+
+accounts:
+  sandbox-two:
+    name: Sandbox two
+    parent: Sandbox
+    prevent_destroy: false
+    close_on_deletion: true

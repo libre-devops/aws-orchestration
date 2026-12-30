@@ -1,7 +1,10 @@
 # The stack with a mocked provider: the committed config, then the fixtures that use every key.
-# Nothing here reaches AWS.
+# Nothing here reaches AWS. Every run is a plan, with the mocked ids known at plan: a test that
+# applied could not clean up, because Terraform refuses to destroy a protected account.
 
 mock_provider "aws" {
+  override_during = plan
+
   mock_data "aws_partition" {
     defaults = {
       partition = "aws"
@@ -48,6 +51,13 @@ mock_provider "aws" {
     }
   }
 
+  mock_resource "aws_organizations_account" {
+    defaults = {
+      id  = "555566667777"
+      arn = "arn:aws:organizations::111122223333:account/o-ab12cd34ef/555566667777"
+    }
+  }
+
   mock_resource "aws_organizations_organizational_unit" {
     defaults = {
       id = "ou-ab12-11111111"
@@ -76,7 +86,11 @@ mock_provider "aws" {
 # Before IAM Identity Center is enabled: the organisation, its units and its guardrails are built
 # and the stack says what is missing.
 run "committed_config_without_identity_center" {
-  command = apply
+  command = plan
+
+  variables {
+    people_path = "tests/fixtures/valid/people-committed-config"
+  }
 
   expect_failures = [check.identity_center_enabled]
 
@@ -101,6 +115,11 @@ run "committed_config_without_identity_center" {
   }
 
   assert {
+    condition     = toset(output.accounts) == toset(["libre-devops-dev"]) && module.accounts.parent_ids["libre-devops-dev"] == "ou-ab12-11111111"
+    error_message = "The committed config should build its account in an organizational unit."
+  }
+
+  assert {
     condition     = module.organization.feature_set == "ALL" && length(module.organization.iam_organizations_features) == 2
     error_message = "With no organization section the module's secure defaults should stand."
   }
@@ -109,7 +128,11 @@ run "committed_config_without_identity_center" {
 # After: groups and permission sets from the committed config. The people folder holds no users in
 # the repository, so the stack says nobody can sign in.
 run "committed_config_with_identity_center" {
-  command = apply
+  command = plan
+
+  variables {
+    people_path = "tests/fixtures/valid/people-committed-config"
+  }
 
   override_data {
     target = data.aws_ssoadmin_instances.current
@@ -132,14 +155,14 @@ run "committed_config_with_identity_center" {
   }
 
   assert {
-    condition     = sort(keys(module.permission_sets[0].assignments)) == tolist(["AdministratorAccess/administrators/management", "ReadOnlyAccess/readers/management"])
-    error_message = "Each group should get its permission set on the management account."
+    condition     = sort(keys(module.permission_sets[0].assignments)) == tolist(["AdministratorAccess/administrators/libre-devops-dev", "AdministratorAccess/administrators/management", "ReadOnlyAccess/readers/libre-devops-dev", "ReadOnlyAccess/readers/management"])
+    error_message = "Each group should get its permission set on the management account and on the member account."
   }
 }
 
 # Every key of both schemas, read as meant: names turned into ids, users in their groups.
 run "every_key" {
-  command = apply
+  command = plan
 
   variables {
     config_path = "tests/fixtures/valid/config"
@@ -155,13 +178,28 @@ run "every_key" {
   }
 
   assert {
-    condition     = sort(keys(module.policy.attachments)) == tolist(["rcp-fixture-guardrails/root", "scp-fixture-guardrails/Workloads/Production", "scp-fixture-guardrails/root", "scp-fixture-not-actions/Sandbox", "tag-fixture-content/root"])
+    condition     = sort(keys(module.policy.attachments)) == tolist(["rcp-fixture-guardrails/root", "scp-fixture-guardrails/Workloads/Production", "scp-fixture-guardrails/root", "scp-fixture-not-actions/Sandbox", "scp-fixture-not-actions/workloads-dev", "tag-fixture-content/root"])
     error_message = "Each target in the YAML should become one attachment, named by its target."
   }
 
   assert {
     condition     = module.policy.attachments["scp-fixture-not-actions/Sandbox"].target_id == "ou-ab12-11111111"
     error_message = "A target that is the path of an organizational unit should be that unit's id."
+  }
+
+  assert {
+    condition     = module.policy.attachments["scp-fixture-not-actions/workloads-dev"].target_id == "555566667777"
+    error_message = "A target that is the name of an account should be that account's id."
+  }
+
+  assert {
+    condition     = module.accounts.parent_ids["workloads-dev"] == "ou-ab12-11111111" && module.accounts.parent_ids["sandbox-one"] == "r-ab12"
+    error_message = "An account should sit in the unit its parent names, and in the root when it names none."
+  }
+
+  assert {
+    condition     = nonsensitive(module.accounts.accounts["workloads-dev"].email) == "aws+workloads-dev@example.com"
+    error_message = "An account's email address should come from account_emails in the people folder."
   }
 
   assert {
@@ -188,6 +226,7 @@ run "every_key" {
     condition = sort(keys(module.permission_sets[0].assignments)) == tolist([
       "AdministratorAccess/administrators/management",
       "AdministratorAccess/administrators/workloads-prd",
+      "Developer/developers/workloads-dev",
       "Developer/developers/workloads-prd",
     ])
     error_message = "Each account of each assignment should become one account assignment."
@@ -201,6 +240,11 @@ run "every_key" {
   assert {
     condition     = module.permission_sets[0].assignments["Developer/developers/workloads-prd"].principal_type == "GROUP" && module.permission_sets[0].assignments["Developer/developers/workloads-prd"].principal_id == "11111111-2222-3333-4444-555555555555"
     error_message = "An assignment with group should be for that group's id."
+  }
+
+  assert {
+    condition     = nonsensitive(module.permission_sets[0].assignments["Developer/developers/workloads-dev"].target_id) == "555566667777"
+    error_message = "An account made here should be named in an assignment before it exists."
   }
 
   assert {

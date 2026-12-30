@@ -1,5 +1,7 @@
 # yaml-language-server: $schema=schema/people.schema.json
-# Copy to people/<any name>.yaml and put real people in it. Git ignores the YAML files in people/.
+# Copy to people/<any name>.yaml and put real people and addresses in it. Git ignores the YAML
+# files in people/.
+
 # The key is the user name a person signs in with, and the email is where the message goes that
 # lets them set a password.
 
@@ -9,3 +11,8 @@ users:
     family_name: Doe
     email: jane.doe@example.com
     groups: [Administrators]
+
+# The email address of each account in the config's accounts section. An address belongs to one
+# AWS account, so each account needs its own.
+account_emails:
+  libre-devops-dev: aws+libre-devops-dev@example.com

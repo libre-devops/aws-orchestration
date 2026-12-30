@@ -1,0 +1,3 @@
+accounts:
+  workloads-dev:
+    email: aws+workloads-dev@example.com

@@ -1,13 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/libre-devops/aws-orchestration/main/stacks/organization/schema/people.schema.json",
-  "title": "IAM Identity Center users",
-  "description": "The users of IAM Identity Center, in YAML for the organization stack. The keys are the input names of terraform-aws-identity-store. These files hold real names and addresses, so they are not committed.",
+  "title": "IAM Identity Center users and account email addresses",
+  "description": "The users of IAM Identity Center and the email address of each member account, in YAML for the organization stack. These files hold real names and addresses, so they are not committed.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "users"
-  ],
   "properties": {
     "users": {
       "description": "Users keyed by user name, which is what a person signs in with.",
@@ -177,6 +174,16 @@
           "family_name"
         ]
       }
+    },
+    "account_emails": {
+      "description": "The email address of each account in the config's accounts section, keyed by account name. An address belongs to one AWS account.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+      }
     }
-  }
+  },
+  "minProperties": 1
 }

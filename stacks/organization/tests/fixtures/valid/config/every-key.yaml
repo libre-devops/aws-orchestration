@@ -20,6 +20,17 @@ organizational_units:
   Workloads/Production: {}
   Sandbox: {}
 
+accounts:
+  workloads-dev:
+    parent: Workloads
+    role_name: OrganizationAccountAccessRole
+    iam_user_access_to_billing: ALLOW
+    prevent_destroy: true
+    close_on_deletion: false
+    tags:
+      Layer: workloads
+  sandbox-one: {}
+
 policies:
   scp-fixture-guardrails:
     type: SERVICE_CONTROL_POLICY
@@ -48,7 +59,7 @@ policies:
   scp-fixture-not-actions:
     statements:
       - not_actions: ["s3:*"]
-    targets: [Sandbox]
+    targets: [Sandbox, workloads-dev]
 
   rcp-fixture-guardrails:
     type: RESOURCE_CONTROL_POLICY
@@ -103,7 +114,7 @@ permission_sets:
     assignments:
       developers:
         group: Developers
-        accounts: [workloads-prd]
+        accounts: [workloads-prd, workloads-dev]
 
   Billing:
     inline_policy: '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"billing:Get*","Resource":"*"}]}'

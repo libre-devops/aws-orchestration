@@ -73,7 +73,7 @@ yaml:
     Set-LdoLogFormat -Format Text
     $ldo = 'libre-devops-helpers==0.24.0'
     $stack = 'stacks/organization'
-    $people = @("$stack/people.example.yaml", "$stack/tests/fixtures/valid/people")
+    $people = @("$stack/people.example.yaml", "$stack/tests/fixtures/valid/people", "$stack/tests/fixtures/valid/people-committed-config")
     if (@(Get-ChildItem -Path "$stack/people" -Recurse -File | Where-Object { $_.Extension -in '.yaml', '.yml' }).Count -gt 0) { $people += "$stack/people" }
     $sets = @(
         @{ Schema = "$stack/schema/config.schema.json"; Good = @("$stack/config", "$stack/tests/fixtures/valid/config", "$stack/tests/fixtures/valid/config-user"); Broken = "$stack/tests/fixtures/broken/config" },

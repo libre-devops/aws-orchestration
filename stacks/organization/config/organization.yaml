@@ -14,8 +14,17 @@ organizational_units:
   Workloads/Non production: {}
   Sandbox: {}
 
-# A target is root or the path of an organizational unit. Neither kind of policy limits the
-# management account.
+# Member accounts, each the equivalent of an Azure subscription. An account's email address is not
+# here: it goes in the people folder, under account_emails. An account cannot be closed or replaced
+# by a plan unless prevent_destroy is set to false.
+accounts:
+  libre-devops-dev:
+    parent: Workloads/Non production
+    tags:
+      Environment: Dev
+
+# A target is root, the path of an organizational unit or an account above. Neither kind of policy
+# limits the management account.
 policies:
   # No leaving the organisation, no root user, no new IAM users or access keys.
   scp-ldo-guardrails:

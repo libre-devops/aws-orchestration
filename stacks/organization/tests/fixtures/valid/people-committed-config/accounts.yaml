@@ -1,0 +1,5 @@
+# The email addresses the committed config needs, for the tests. No users: the committed config
+# names none.
+
+account_emails:
+  libre-devops-dev: aws+libre-devops-dev@example.com

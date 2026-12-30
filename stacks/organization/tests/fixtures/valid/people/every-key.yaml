@@ -39,3 +39,7 @@ users:
     family_name: Roe
     email: john.roe@example.com
     groups: [Developers]
+
+account_emails:
+  workloads-dev: aws+workloads-dev@example.com
+  sandbox-one: aws+sandbox-one@example.com

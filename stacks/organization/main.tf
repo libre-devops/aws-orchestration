@@ -13,7 +13,7 @@ locals {
   # Every file's entries, gathered into one map for each section. The same key in two files fails
   # the plan, where merge() would quietly keep the last.
   config = {
-    for section in ["tags", "organization", "organizational_units", "policies", "groups", "permission_sets"] : section => {
+    for section in ["tags", "organization", "organizational_units", "accounts", "policies", "groups", "permission_sets"] : section => {
       for entry in flatten([
         for f in local.config_files : [for key, value in try(f[section], {}) : { key = key, value = value }]
       ]) : entry.key => entry.value
@@ -26,15 +26,26 @@ locals {
     ]) : entry.key => entry.value
   }
 
+  # An account's email address is private, so it comes from the people folder and not the config.
+  account_emails = {
+    for entry in flatten([
+      for f in local.people_files : [for key, value in try(f.account_emails, {}) : { key = key, value = value }]
+    ]) : entry.key => entry.value
+  }
+
   identity_center_enabled = length(data.aws_ssoadmin_instances.current.arns) > 0
 
-  # What a policy's targets can name: root, or an organizational unit by its path.
-  policy_target_ids = merge({ root = module.organization.root_id }, module.ou.ids)
+  # What an account's parent can name: root, or an organizational unit by its path.
+  parent_ids = merge({ root = module.organization.root_id }, module.ou.ids)
 
-  # What an assignment's accounts can name: management, or a member account by its name. The ids
-  # are sensitive, so a plan does not print them.
+  # What a policy's targets can name: a parent, or an account made here by its name.
+  policy_target_ids = merge(local.parent_ids, module.accounts.ids)
+
+  # What an assignment's accounts can name: management, an account made here, or any other member
+  # account by its name. The ids are sensitive, so a plan does not print them.
   account_ids = merge(
     { for account in module.organization.organization.accounts : account.name => account.id },
+    module.accounts.ids,
     { management = module.organization.management_account_id },
   )
 }
@@ -84,8 +95,28 @@ module "ou" {
   organizational_units = { for path, unit in local.config.organizational_units : path => try({ tags = unit.tags }, {}) }
 }
 
-# Guardrails and other policies. The YAML names each target, root or the path of an organizational
-# unit, and the ids are filled in here.
+# Member accounts, each the equivalent of an Azure subscription. The YAML names the parent, root or
+# the path of an organizational unit, and the email address comes from the people folder. An account
+# cannot be closed or replaced by a plan unless its prevent_destroy is set to false.
+module "accounts" {
+  source = "git::https://github.com/libre-devops/terraform-aws-account.git?ref=50ee8efd5908fe77cfecc17409d2319792a370bc"
+
+  tags = module.tags.tags
+
+  accounts = {
+    for name, account in local.config.accounts : name => merge(
+      { for key, value in account : key => value if key != "parent" },
+      {
+        # An account with no address under account_emails in the people folder stops the plan here.
+        email     = local.account_emails[name]
+        parent_id = local.parent_ids[try(account.parent, "root")]
+      },
+    )
+  }
+}
+
+# Guardrails and other policies. The YAML names each target (root, the path of an organizational
+# unit or an account made here) and the ids are filled in here.
 module "policy" {
   source  = "libre-devops/organizations-policy/aws"
   version = "~> 6.0"

@@ -17,7 +17,7 @@ permission_sets:
     assignments:
       administrators:
         group: Administrators
-        accounts: [management]
+        accounts: [management, libre-devops-dev]
 
   ReadOnlyAccess:
     description: Reads everything and changes nothing.
@@ -26,4 +26,4 @@ permission_sets:
     assignments:
       readers:
         group: Read only
-        accounts: [management]
+        accounts: [management, libre-devops-dev]
