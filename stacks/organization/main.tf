@@ -107,8 +107,9 @@ module "accounts" {
     for name, account in local.config.accounts : name => merge(
       { for key, value in account : key => value if key != "parent" },
       {
-        # An account with no address under account_emails in the people folder stops the plan here.
-        email     = local.account_emails[name]
+        # An account with no address under account_emails in the people folder stops the plan:
+        # the module refuses the empty address, and the accounts output says which one is missing.
+        email     = try(local.account_emails[name], "")
         parent_id = local.parent_ids[try(account.parent, "root")]
       },
     )
