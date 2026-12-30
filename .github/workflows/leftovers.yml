@@ -48,7 +48,8 @@ jobs:
           LDO_IN_REGIONS: ${{ inputs.regions || 'all' }}
         run: |
           set -uo pipefail
-          if [[ ! "$LDO_IN_REGIONS" =~ ^[a-z0-9 -]+$ ]]; then
+          allowed='^[a-z0-9 -]+$'
+          if [[ ! "$LDO_IN_REGIONS" =~ $allowed ]]; then
             echo "::error::regions must be Region names with spaces between them, or all."
             exit 1
           fi
