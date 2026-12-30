@@ -1,0 +1,551 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/libre-devops/aws-orchestration/main/stacks/organization/schema/config.schema.json",
+  "title": "AWS organisation and sign-in",
+  "description": "An AWS Organizations organisation, its organizational units and policies, and the groups and permission sets of IAM Identity Center, in YAML for the organization stack. The keys are the input names of the Libre DevOps modules the stack calls. Names stand where a module takes an id: a policy's targets, and an assignment's group, user and accounts. A file may hold any of the sections.",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "tags": {
+      "description": "Inputs of terraform-aws-tags for everything the stack tags.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "description": "Environment code.",
+          "enum": [
+            "poc",
+            "mvp",
+            "dev",
+            "tst",
+            "stg",
+            "uat",
+            "ppd",
+            "prd"
+          ]
+        },
+        "cost_centre": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who pays."
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who to ask. A team name, not a person's address."
+        },
+        "additional_tags": {
+          "description": "Tags, added to the stack's own.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "minProperties": 1
+    },
+    "organization": {
+      "description": "Settings of the organisation. Each one left out keeps the secure default of terraform-aws-organization.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "feature_set": {
+          "description": "ALL, or CONSOLIDATED_BILLING for billing only.",
+          "enum": [
+            "ALL",
+            "CONSOLIDATED_BILLING"
+          ]
+        },
+        "enabled_policy_types": {
+          "description": "Policy types turned on for the root. The list replaces the default.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "aws_service_access_principals": {
+          "description": "AWS services trusted with the organisation. The list replaces the default.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "iam_organizations_features": {
+          "description": "Central root access features.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "RootCredentialsManagement",
+              "RootSessions"
+            ]
+          }
+        }
+      },
+      "minProperties": 1
+    },
+    "organizational_units": {
+      "description": "Organizational units keyed by path: Workloads is a unit under the root and Workloads/Production a unit inside it. List every unit, parents too.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "description": "One organizational unit.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tags": {
+            "description": "Tags, added to the stack's own.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "policies": {
+      "description": "AWS Organizations policies keyed by name. Give guardrails, statements or both, or content on its own.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "description": "One policy.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "description": "Policy type. SERVICE_CONTROL_POLICY when left out.",
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]+$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the policy is for."
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The whole policy as a JSON string, for any type."
+          },
+          "guardrails": {
+            "description": "Statements the module writes. {} turns on the baseline of the policy's type.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "deny_leaving_organization": {
+                "description": "Service control policy: no account leaves the organisation.",
+                "type": "boolean"
+              },
+              "deny_root_user": {
+                "description": "Service control policy: a member account's root user does nothing with its own credentials.",
+                "type": "boolean"
+              },
+              "deny_iam_users_and_access_keys": {
+                "description": "Service control policy: no new IAM users or access keys.",
+                "type": "boolean"
+              },
+              "allowed_regions": {
+                "description": "Service control policy: requests to any other Region are denied. Empty is off.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "region_exempt_actions": {
+                "description": "Actions the Region rule leaves alone. The list replaces the module's.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "require_tls": {
+                "description": "Resource control policy: requests sent without TLS are denied.",
+                "type": "boolean"
+              },
+              "require_tls_services": {
+                "description": "Service prefixes the TLS rule covers. The list replaces the module's.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "statements": {
+            "description": "Statements of your own, written after the guardrails.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/statement"
+            }
+          },
+          "targets": {
+            "description": "What the policy is attached to: root, or the path of an organizational unit.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "skip_destroy": {
+            "description": "Leave the policy in AWS when Terraform destroys it.",
+            "type": "boolean"
+          },
+          "attachment_skip_destroy": {
+            "description": "Leave the policy attached when Terraform destroys the attachment.",
+            "type": "boolean"
+          },
+          "tags": {
+            "description": "Tags, added to the stack's own.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "guardrails"
+            ]
+          },
+          {
+            "required": [
+              "statements"
+            ]
+          },
+          {
+            "required": [
+              "content"
+            ]
+          }
+        ]
+      }
+    },
+    "groups": {
+      "description": "Groups in the identity store, keyed by display name. Access is given to groups.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "description": "One group.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Who the group is for."
+          }
+        }
+      }
+    },
+    "permission_sets": {
+      "description": "Permission sets keyed by name, with the policies each one grants and who gets it where.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "description": "One permission set.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the set is for."
+          },
+          "session_duration": {
+            "description": "How long a session lasts, as an ISO 8601 duration from PT1H to PT12H.",
+            "type": "string",
+            "pattern": "^PT[0-9]+[HM]([0-9]+M)?$"
+          },
+          "relay_state": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Console page a session opens on."
+          },
+          "managed_policy_arns": {
+            "description": "AWS managed policies, by ARN.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^arn:aws[a-z-]*:iam::aws:policy/.+$"
+            }
+          },
+          "customer_managed_policies": {
+            "description": "Policies of your own, which must exist in every account the set is assigned to.",
+            "type": "array",
+            "items": {
+              "description": "One policy of your own.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Name of the policy."
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Path of the policy. / when left out."
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "inline_policy": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The whole inline policy as a JSON string."
+          },
+          "inline_policy_statements": {
+            "description": "Statements of the set's inline policy.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/statement"
+            }
+          },
+          "permissions_boundary": {
+            "description": "The most the set can grant. Give one of the two.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "managed_policy_arn": {
+                "description": "An AWS managed policy, by ARN.",
+                "type": "string",
+                "pattern": "^arn:aws[a-z-]*:iam::aws:policy/.+$"
+              },
+              "customer_managed_policy": {
+                "description": "A policy of your own.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Name of the policy."
+                  },
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Path of the policy. / when left out."
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            },
+            "minProperties": 1,
+            "not": {
+              "required": [
+                "managed_policy_arn",
+                "customer_managed_policy"
+              ]
+            }
+          },
+          "assignments": {
+            "description": "Who gets the set, keyed by a label of your choice.",
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "description": "One group or one user, on one or more accounts.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "group": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Display name of a group in groups."
+                },
+                "user": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "User name of a user in the people folder."
+                },
+                "accounts": {
+                  "description": "management, or the name of a member account.",
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "minItems": 1
+                }
+              },
+              "required": [
+                "accounts"
+              ],
+              "anyOf": [
+                {
+                  "required": [
+                    "group"
+                  ]
+                },
+                {
+                  "required": [
+                    "user"
+                  ]
+                }
+              ],
+              "not": {
+                "required": [
+                  "group",
+                  "user"
+                ]
+              }
+            }
+          },
+          "tags": {
+            "description": "Tags, added to the stack's own.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "timeouts": {
+            "description": "How long Terraform waits.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "create": {
+                "type": "string",
+                "minLength": 1
+              },
+              "update": {
+                "type": "string",
+                "minLength": 1
+              },
+              "delete": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "statement": {
+      "description": "One policy statement, with actions or not_actions.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Statement id."
+        },
+        "effect": {
+          "description": "Allow or Deny. The module's default when left out.",
+          "enum": [
+            "Allow",
+            "Deny"
+          ]
+        },
+        "actions": {
+          "description": "Actions the statement covers.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "not_actions": {
+          "description": "Every action but these.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "resources": {
+          "description": "Resources the statement covers. Everything when left out.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "conditions": {
+          "description": "Conditions, all of which must hold.",
+          "type": "array",
+          "items": {
+            "description": "One condition.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "test": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Condition operator, such as StringEquals."
+              },
+              "variable": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Condition key, such as aws:RequestedRegion."
+              },
+              "values": {
+                "description": "Values to compare with.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "test",
+              "variable",
+              "values"
+            ]
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "actions"
+          ]
+        },
+        {
+          "required": [
+            "not_actions"
+          ]
+        }
+      ],
+      "not": {
+        "required": [
+          "actions",
+          "not_actions"
+        ]
+      }
+    }
+  }
+}

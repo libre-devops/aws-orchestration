@@ -1,0 +1,4 @@
+policies:
+  scp-fixture-empty:
+    description: Says nothing.
+    targets: [root]

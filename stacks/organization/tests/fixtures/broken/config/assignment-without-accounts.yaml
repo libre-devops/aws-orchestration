@@ -1,0 +1,6 @@
+permission_sets:
+  AdministratorAccess:
+    assignments:
+      administrators:
+        group: Administrators
+        accounts: []

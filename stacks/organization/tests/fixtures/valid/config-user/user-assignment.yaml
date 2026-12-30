@@ -1,0 +1,11 @@
+# A permission set given to one user. It is checked against the schema only: the permission set
+# module warns about an assignment to a user, and a Terraform test cannot expect a warning that a
+# module raises.
+
+permission_sets:
+  BreakGlass:
+    managed_policy_arns: ["arn:aws:iam::aws:policy/AdministratorAccess"]
+    assignments:
+      break-glass:
+        user: jane.doe
+        accounts: [management]

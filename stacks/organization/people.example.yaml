@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=schema/people.schema.json
+# Copy to people/<any name>.yaml and put real people in it. Git ignores the YAML files in people/.
+# The key is the user name a person signs in with, and the email is where the message goes that
+# lets them set a password.
+
+users:
+  jane.doe:
+    given_name: Jane
+    family_name: Doe
+    email: jane.doe@example.com
+    groups: [Administrators]

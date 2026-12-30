@@ -1,0 +1,3 @@
+permission_sets:
+  AdministratorAccess:
+    managed_policy_arns: [AdministratorAccess]

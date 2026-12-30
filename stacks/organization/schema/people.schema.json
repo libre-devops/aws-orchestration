@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/libre-devops/aws-orchestration/main/stacks/organization/schema/people.schema.json",
+  "title": "IAM Identity Center users",
+  "description": "The users of IAM Identity Center, in YAML for the organization stack. The keys are the input names of terraform-aws-identity-store. These files hold real names and addresses, so they are not committed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "users"
+  ],
+  "properties": {
+    "users": {
+      "description": "Users keyed by user name, which is what a person signs in with.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "description": "One user.",
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "given_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "First name."
+          },
+          "family_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Last name."
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Shown name. The two names with a space when left out."
+          },
+          "formatted_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full name as written."
+          },
+          "honorific_prefix": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Title before the name."
+          },
+          "honorific_suffix": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Letters after the name."
+          },
+          "middle_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Middle name."
+          },
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Where the email goes that lets the person set a password."
+          },
+          "email_type": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Kind of address. work when left out."
+          },
+          "email_primary": {
+            "description": "Whether this is the main address. true when left out.",
+            "type": "boolean"
+          },
+          "groups": {
+            "description": "Display names of the groups the user joins.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "nickname": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Nickname."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Job title."
+          },
+          "user_type": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Kind of user."
+          },
+          "profile_url": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Profile page."
+          },
+          "locale": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Locale."
+          },
+          "preferred_language": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Language."
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Time zone."
+          },
+          "address": {
+            "description": "Postal address.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "country": {
+                "type": "string",
+                "minLength": 1
+              },
+              "formatted": {
+                "type": "string",
+                "minLength": 1
+              },
+              "locality": {
+                "type": "string",
+                "minLength": 1
+              },
+              "postal_code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "primary": {
+                "type": "boolean"
+              },
+              "region": {
+                "type": "string",
+                "minLength": 1
+              },
+              "street_address": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "minProperties": 1
+          },
+          "phone_number": {
+            "description": "Phone number.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "value": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "primary": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "value"
+            ]
+          }
+        },
+        "required": [
+          "given_name",
+          "family_name"
+        ]
+      }
+    }
+  }
+}

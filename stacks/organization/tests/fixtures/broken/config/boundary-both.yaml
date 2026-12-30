@@ -1,0 +1,6 @@
+permission_sets:
+  AdministratorAccess:
+    permissions_boundary:
+      managed_policy_arn: arn:aws:iam::aws:policy/PowerUserAccess
+      customer_managed_policy:
+        name: policy-fixture-boundary

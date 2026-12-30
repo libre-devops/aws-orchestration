@@ -1,0 +1,7 @@
+permission_sets:
+  AdministratorAccess:
+    assignments:
+      administrators:
+        group: Administrators
+        user: jane.doe
+        accounts: [management]

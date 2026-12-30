@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../schema/config.schema.json
+# The organisation, its tree of organizational units and the guardrails on them.
+
+tags:
+  environment: prd
+  cost_centre: platform
+  owner: platform
+
+# Every unit by its path, parents included. A policy on a unit applies to everything below it.
+organizational_units:
+  Security: {}
+  Workloads: {}
+  Workloads/Production: {}
+  Workloads/Non production: {}
+  Sandbox: {}
+
+# A target is root or the path of an organizational unit. Neither kind of policy limits the
+# management account.
+policies:
+  # No leaving the organisation, no root user, no new IAM users or access keys.
+  scp-ldo-guardrails:
+    description: Baseline guardrails for every member account.
+    guardrails: {}
+    targets: [root]
+
+  # TLS only, whoever sends the request.
+  rcp-ldo-guardrails:
+    type: RESOURCE_CONTROL_POLICY
+    description: Baseline guardrails for the resources of every member account.
+    guardrails: {}
+    targets: [root]

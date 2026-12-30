@@ -1,0 +1,5 @@
+policies:
+  scp-fixture-guardrails:
+    guardrails: {}
+    targets:
+      root: r-ab12

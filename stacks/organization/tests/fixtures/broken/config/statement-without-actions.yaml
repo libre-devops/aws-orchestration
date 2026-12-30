@@ -1,0 +1,4 @@
+policies:
+  scp-fixture-none:
+    statements:
+      - sid: Nothing

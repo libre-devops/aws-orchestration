@@ -1,0 +1,4 @@
+policies:
+  scp-fixture-guardrails:
+    guardrails:
+      deny_root_users: true

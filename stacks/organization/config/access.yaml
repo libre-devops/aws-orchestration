@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../schema/config.schema.json
+# Who gets what. People join groups (the people folder), groups get permission sets on accounts.
+
+groups:
+  Administrators:
+    description: Full access to every account.
+  Read only:
+    description: Reads every account and changes nothing.
+
+# An assignment gives the set to a group, or to a user by user name, on the accounts listed. An
+# account is management, or the name of a member account.
+permission_sets:
+  AdministratorAccess:
+    description: Full access.
+    session_duration: PT1H
+    managed_policy_arns: ["arn:aws:iam::aws:policy/AdministratorAccess"]
+    assignments:
+      administrators:
+        group: Administrators
+        accounts: [management]
+
+  ReadOnlyAccess:
+    description: Reads everything and changes nothing.
+    session_duration: PT8H
+    managed_policy_arns: ["arn:aws:iam::aws:policy/ReadOnlyAccess"]
+    assignments:
+      readers:
+        group: Read only
+        accounts: [management]

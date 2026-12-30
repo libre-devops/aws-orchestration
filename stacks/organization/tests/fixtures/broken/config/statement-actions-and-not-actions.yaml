@@ -1,0 +1,5 @@
+policies:
+  scp-fixture-both:
+    statements:
+      - actions: ["s3:*"]
+        not_actions: ["iam:*"]

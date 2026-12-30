@@ -1,0 +1,41 @@
+# Every key the people schema knows, for the tests. Nobody here is real.
+
+users:
+  jane.doe:
+    given_name: Jane
+    family_name: Doe
+    display_name: Jane Doe
+    formatted_name: Dr Jane Q Doe PhD
+    honorific_prefix: Dr
+    honorific_suffix: PhD
+    middle_name: Q
+    email: jane.doe@example.com
+    email_type: work
+    email_primary: true
+    groups: [Administrators]
+    nickname: JD
+    title: Platform engineer
+    user_type: employee
+    profile_url: https://example.com/people/jane.doe
+    locale: en-GB
+    preferred_language: en
+    timezone: Europe/London
+    address:
+      country: GB
+      formatted: 1 Example Street, Exampleton, EX1 1EX
+      locality: Exampleton
+      postal_code: EX1 1EX
+      primary: true
+      region: Exampleshire
+      street_address: 1 Example Street
+      type: work
+    phone_number:
+      value: "+44 1632 960000"
+      type: work
+      primary: true
+
+  john.roe:
+    given_name: John
+    family_name: Roe
+    email: john.roe@example.com
+    groups: [Developers]
