@@ -103,8 +103,8 @@ module "policy" {
 module "identity_store" {
   count = local.identity_center_enabled ? 1 : 0
 
-  # Pinned to a commit until the first release of the module is on the Terraform Registry.
-  source = "git::https://github.com/libre-devops/terraform-aws-identity-store.git?ref=c7768a5159001c0298f6d54af2c5ec79944243b6"
+  source  = "libre-devops/identity-store/aws"
+  version = "~> 6.0"
 
   identity_store_id = one(data.aws_ssoadmin_instances.current.identity_store_ids)
   region            = local.region
@@ -118,8 +118,8 @@ module "identity_store" {
 module "permission_sets" {
   count = local.identity_center_enabled ? 1 : 0
 
-  # Pinned to a commit until the first release of the module is on the Terraform Registry.
-  source = "git::https://github.com/libre-devops/terraform-aws-permission-set.git?ref=e3eb75bf1164447dd629edb0e32fc16019c83ba1"
+  source  = "libre-devops/permission-set/aws"
+  version = "~> 6.0"
 
   instance_arn = one(data.aws_ssoadmin_instances.current.arns)
   region       = local.region
