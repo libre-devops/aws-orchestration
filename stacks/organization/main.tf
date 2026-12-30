@@ -99,7 +99,8 @@ module "ou" {
 # the path of an organizational unit, and the email address comes from the people folder. An account
 # cannot be closed or replaced by a plan unless its prevent_destroy is set to false.
 module "accounts" {
-  source = "git::https://github.com/libre-devops/terraform-aws-account.git?ref=50ee8efd5908fe77cfecc17409d2319792a370bc"
+  source  = "libre-devops/account/aws"
+  version = "~> 6.0"
 
   tags = module.tags.tags
 
