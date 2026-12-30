@@ -1,0 +1,59 @@
+name: Leftovers
+
+# Looks in the account the workload stacks and the module tests use for anything that is billed
+# while it exists: instances, NAT gateways, addresses, load balancers, interface endpoints, volumes,
+# keys. It only reads, in every Region the account has enabled, and fails when it finds something,
+# so a stack or a test that did not clean up after itself does not sit there unnoticed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: Regions to look at, with spaces between them, or all.
+        type: string
+        default: all
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: leftovers
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Look for what is left
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: leftovers
+          mask-aws-account-id: true
+
+      - name: Look for what is left
+        env:
+          LDO_IN_REGIONS: ${{ inputs.regions || 'all' }}
+        run: |
+          set -uo pipefail
+          if [[ ! "$LDO_IN_REGIONS" =~ ^[a-z0-9 -]+$ ]]; then
+            echo "::error::regions must be Region names with spaces between them, or all."
+            exit 1
+          fi
+          read -r -a regions <<< "$LDO_IN_REGIONS"
+          ./scripts/leftovers.sh "${regions[@]}" | tee leftovers.txt
+          code=${PIPESTATUS[0]}
+          { echo '```'; cat leftovers.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"

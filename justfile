@@ -23,6 +23,10 @@ default:
 update-ldo-pwsh:
     if (Get-Module -ListAvailable LibreDevOpsHelpers) { Update-Module LibreDevOpsHelpers -Force; Write-Host 'Updated LibreDevOpsHelpers to the latest from PSGallery.' } else { Install-Module LibreDevOpsHelpers -Scope CurrentUser -Force -AllowClobber; Write-Host 'Installed LibreDevOpsHelpers from PSGallery.' }
 
+# What is left in the account you are signed in to: billed things first. Regions, or all of them.
+leftovers *regions:
+    bash ./scripts/leftovers.sh {{ regions }}
+
 # Format every Terraform file in place.
 fmt:
     terraform fmt -recursive
