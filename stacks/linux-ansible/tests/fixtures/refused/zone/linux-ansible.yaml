@@ -1,0 +1,4 @@
+# The schema refuses this. A plan without `just yaml` has to as well.
+servers:
+  app:
+    zone: c

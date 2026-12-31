@@ -9,7 +9,8 @@
 # account bootstrap:
 #   export AWS_TFSTATE_BUCKET=...  AWS_TFSTATE_REGION=...
 # Sign in first with `aws login` or `aws sso login`: no access keys. There is no destroy recipe: the
-# organization stack holds things an account has one of, and linux-web is destroyed by its workflow.
+# organization stack holds things an account has one of, and the workload stacks are destroyed by
+# their workflows.
 
 set shell := ["pwsh", "-NoProfile", "-Command"]
 
@@ -34,6 +35,10 @@ validate-policy file:
 # Check a deployed linux-web stack, signed in to its account: instances, Systems Manager and the probe.
 linux-web-check ws="dev":
     bash ./scripts/linux-web-check.sh {{ ws }}
+
+# Check a deployed linux-ansible stack, signed in to its account: the servers, asked through Run Command. Needs yq.
+linux-ansible-check ws="dev":
+    bash ./scripts/linux-ansible-check.sh {{ ws }}
 
 # Format every Terraform file in place.
 fmt:
@@ -75,7 +80,7 @@ test:
     uv run --quiet --no-project --python 3.14 python -m unittest discover -s stacks/linux-web/tests -p 'test_*.py'
     if ($LASTEXITCODE -ne 0) { throw "The tests of the probe failed." }
 
-# Check the YAML files as CI does, for both stacks: the config, the people example and the valid
+# Check the YAML files as CI does, for every stack: the config, the people example and the valid
 # fixtures fit their schema, and every broken fixture is refused, by ldo and by LibreDevOpsHelpers
 # side by side. Your own files in people/ are checked too when there are any. Needs uv and LibreDevOpsHelpers 3.4.1 or
 # later (just update-ldo-pwsh). The extension lets Windows PowerShell run the script file just
@@ -94,7 +99,8 @@ yaml:
     $sets = @(
         @{ Schema = "$stack/schema/config.schema.json"; Good = @("$stack/config", "$stack/tests/fixtures/valid/config", "$stack/tests/fixtures/valid/config-user"); Broken = "$stack/tests/fixtures/broken/config" },
         @{ Schema = "$stack/schema/people.schema.json"; Good = $people; Broken = "$stack/tests/fixtures/broken/people" },
-        @{ Schema = "stacks/linux-web/schema/config.schema.json"; Good = @("stacks/linux-web/config", "stacks/linux-web/tests/fixtures/valid"); Broken = "stacks/linux-web/tests/fixtures/broken" }
+        @{ Schema = "stacks/linux-web/schema/config.schema.json"; Good = @("stacks/linux-web/config", "stacks/linux-web/tests/fixtures/valid"); Broken = "stacks/linux-web/tests/fixtures/broken" },
+        @{ Schema = "stacks/linux-ansible/schema/config.schema.json"; Good = @("stacks/linux-ansible/config", "stacks/linux-ansible/tests/fixtures/valid"); Broken = "stacks/linux-ansible/tests/fixtures/broken" }
     )
     $missed = @()
     $refused = 0

@@ -1,0 +1,7 @@
+# A Galaxy role is namespace.name.
+servers:
+  app: {}
+configure:
+  roles:
+    - name: ssh_bootstrap
+      version: 1.0.0

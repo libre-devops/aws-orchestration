@@ -1,0 +1,66 @@
+name: Linux Ansible - destroy
+
+# Destroys stacks/linux-ansible in the workload account: everything the deploy workflow built, with
+# the logs in its bucket. A stack with stack.protected = true in its YAML is not destroyed: EC2
+# refuses to terminate the servers, until protected is false again and deployed.
+# It signs in with GitHub's OIDC token: no access keys.
+on:
+  workflow_dispatch:
+    inputs:
+      workspace:
+        description: Terraform workspace (environment).
+        type: string
+        default: dev
+
+permissions:
+  contents: read
+
+# One run per environment at a time. The deploy workflow shares the group.
+concurrency:
+  group: linux-ansible-${{ inputs.workspace }}
+  cancel-in-progress: false
+
+jobs:
+  destroy:
+    name: Destroy (${{ inputs.workspace }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      LDO_IN_WORKSPACE: ${{ inputs.workspace }}
+      # The stack as the deploy workflow applied it. No session opens: a destroy runs no role.
+      TF_VAR_configure: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the workspace name
+        run: |
+          set -euo pipefail
+          allowed='^[a-z0-9]{2,8}$'
+          if [[ ! "$LDO_IN_WORKSPACE" =~ $allowed ]]; then
+            echo "::error::workspace is 2 to 8 lowercase letters and digits."
+            exit 1
+          fi
+
+      # The stack's Ansible provider looks for ansible-playbook.
+      - name: Install Ansible if the runner has none
+        run: command -v ansible-playbook >/dev/null || pipx install ansible-core
+
+      - name: Plan-destroy and destroy
+        uses: libre-devops/terraform-aws@d1601834a73797649d19b770943ec9f726cb2258 # v1.0.1
+        with:
+          terraform-code-location: stacks
+          terraform-stack-to-run-json: '["linux-ansible"]'
+          terraform-workspace: ${{ inputs.workspace }}
+          terraform-version: 1.17.3
+          run-terraform-plan: false
+          run-terraform-plan-destroy: true
+          run-terraform-destroy: true
+          aws-role-arn: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          backend-bucket: ${{ secrets.AWS_TFSTATE_BUCKET }}
+          backend-region: ${{ vars.AWS_REGION }}

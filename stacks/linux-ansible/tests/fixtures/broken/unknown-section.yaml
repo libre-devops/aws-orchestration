@@ -1,0 +1,5 @@
+# fleet belongs to another stack.
+servers:
+  app: {}
+fleet:
+  min_size: 2

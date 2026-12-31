@@ -1,0 +1,4 @@
+# instance_typ is not a key.
+servers:
+  app:
+    instance_typ: t4g.micro

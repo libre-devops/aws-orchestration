@@ -1,0 +1,4 @@
+# The stack has two zones, a and b.
+servers:
+  app:
+    zone: c

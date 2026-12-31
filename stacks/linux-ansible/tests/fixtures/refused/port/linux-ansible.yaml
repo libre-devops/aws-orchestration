@@ -1,0 +1,5 @@
+# The schema refuses this. A plan without `just yaml` has to as well.
+servers:
+  app: {}
+network:
+  egress_ports: [0]

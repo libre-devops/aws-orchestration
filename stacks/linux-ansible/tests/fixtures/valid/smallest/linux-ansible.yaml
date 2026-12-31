@@ -1,0 +1,3 @@
+# The least a config can say: one server, with everything about it left out.
+servers:
+  app: {}

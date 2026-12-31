@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/libre-devops/aws-orchestration/main/stacks/linux-ansible/schema/config.schema.json",
+  "title": "Linux servers configured by Ansible",
+  "description": "What stacks/linux-ansible builds: private Linux servers, and the Galaxy roles that configure them through AWS Systems Manager Session Manager. Only servers has to be there.",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "tags": {
+      "description": "Inputs of terraform-aws-tags for everything the stack tags.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "description": "Environment code.",
+          "enum": [
+            "poc",
+            "mvp",
+            "dev",
+            "tst",
+            "stg",
+            "uat",
+            "ppd",
+            "prd"
+          ]
+        },
+        "cost_centre": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who pays."
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who to ask. A team name, not a person's address."
+        },
+        "additional_tags": {
+          "description": "Tags, added to the stack's own.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "minProperties": 1
+    },
+    "stack": {
+      "description": "How long the stack is meant to live.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protected": {
+          "description": "true makes EC2 refuse to terminate the servers and keeps the log bucket while it holds logs, so a destroy fails until it is false again. false is for a stack that is built to be destroyed.",
+          "type": "boolean"
+        }
+      }
+    },
+    "network": {
+      "description": "The VPC of the servers.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cidr_block": {
+          "description": "IPv4 range of the VPC, from /16 to /20. The stack cuts its subnets out of it, each 8 bits smaller.",
+          "type": "string",
+          "pattern": "^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])/(1[6-9]|20)$"
+        },
+        "egress_ports": {
+          "description": "TCP ports the servers reach the internet on, through the NAT gateway. Systems Manager needs 443.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        }
+      }
+    },
+    "servers": {
+      "description": "The servers, keyed by name: the name in the Ansible inventory, and the end of the instance's name. 1 to 16 lowercase letters, digits and dashes, starting with a letter.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]{0,15}$": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "os": {
+              "description": "Operating system, by its name in the catalogue of terraform-aws-ami-calculator, such as AmazonLinux2023, Ubuntu24.04, RHEL9 or AlmaLinux9.",
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9.]+$"
+            },
+            "instance_type": {
+              "description": "EC2 instance type. The image is arm64 for a Graviton type and x86_64 for the others.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*\\.[a-z0-9]+$"
+            },
+            "image": {
+              "description": "The name of one image of the operating system, to stay on it. Left out, the newest image, and a newer one replaces the server at the next deployment.",
+              "type": "string",
+              "minLength": 3
+            },
+            "zone": {
+              "description": "Which of the stack's two Availability Zones the server is in.",
+              "enum": [
+                "a",
+                "b"
+              ]
+            },
+            "key_delivery": {
+              "description": "How the session's SSH key reaches the server. instance-connect: EC2 Instance Connect, which keeps it for 60 seconds. run-command: Run Command writes it for the length of the session. Left out, instance-connect for Amazon Linux 2023 and Ubuntu and run-command for every other system.",
+              "enum": [
+                "instance-connect",
+                "run-command"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "configure": {
+      "description": "What a configuring apply does to the servers.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "roles": {
+          "description": "Galaxy roles, run in this order on every server after libre_devops.python.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "version"
+            ],
+            "properties": {
+              "name": {
+                "description": "The role, as namespace.name.",
+                "type": "string",
+                "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$"
+              },
+              "version": {
+                "description": "The version of the role on Galaxy.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "vars": {
+          "description": "The roles' variables, as you would write them in a playbook.",
+          "type": "object"
+        },
+        "ready_timeout": {
+          "description": "Seconds to wait for a new server to start and connect to Systems Manager.",
+          "type": "integer",
+          "minimum": 30
+        },
+        "session_timeout": {
+          "description": "Seconds after which nothing of the session is left, even if nothing closed it.",
+          "type": "integer",
+          "minimum": 300
+        }
+      }
+    }
+  },
+  "required": [
+    "servers"
+  ]
+}

@@ -1,0 +1,5 @@
+# 300 seconds or more.
+servers:
+  app: {}
+configure:
+  session_timeout: 60

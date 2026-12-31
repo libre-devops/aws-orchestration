@@ -1,0 +1,4 @@
+# instance-connect or run-command.
+servers:
+  app:
+    key_delivery: ssh

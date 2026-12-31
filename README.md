@@ -10,7 +10,7 @@
 # AWS Orchestration
 
 Stacks that put the Libre DevOps Terraform modules for AWS together: one for a whole organisation,
-applied by hand, and one for a workload, deployed and destroyed from GitHub Actions. A stack is
+applied by hand, and two for workloads, deployed and destroyed from GitHub Actions. A stack is
 driven by YAML files.
 
 [![CI](https://github.com/libre-devops/aws-orchestration/actions/workflows/ci.yml/badge.svg)](https://github.com/libre-devops/aws-orchestration/actions/workflows/ci.yml)
@@ -184,6 +184,91 @@ and `just linux-web-check` do the same against the same state.
   `Authentication Failure`, while AWS makes the service's own role. Deploy again.
 - A protected stack is not destroyed until `stack.protected` is `false` again and deployed.
 
+## Linux servers configured by Ansible
+
+[`stacks/linux-ansible`](./stacks/linux-ansible) is private Linux servers that Ansible roles from
+Galaxy configure in the apply that builds them. A server has no public address, no SSH key and no
+inbound rule. The roles reach it through an SSH session that AWS Systems Manager Session Manager
+carries, which the apply opens and closes.
+
+| It builds | With |
+|-----------|------|
+| A VPC with two private subnets in two Availability Zones, a NAT gateway as their way out, and its flow logs | [terraform-aws-vpc](https://github.com/libre-devops/terraform-aws-vpc) |
+| One security group, which lets nothing in | [terraform-aws-security-group](https://github.com/libre-devops/terraform-aws-security-group) |
+| The servers, each with the operating system, instance type and zone the YAML gives it | [terraform-aws-ec2-instance](https://github.com/libre-devops/terraform-aws-ec2-instance) |
+| Their images: the newest one of each operating system for the processor of the instance type, or the one you name | [terraform-aws-ami-calculator](https://github.com/libre-devops/terraform-aws-ami-calculator) |
+| The role that lets Systems Manager manage the servers | [terraform-aws-iam-role](https://github.com/libre-devops/terraform-aws-iam-role) |
+| A bucket for the flow logs | [terraform-aws-s3-bucket](https://github.com/libre-devops/terraform-aws-s3-bucket) |
+| The session, open for the length of the apply | [terraform-aws-ssm-session](https://github.com/libre-devops/terraform-aws-ssm-session) |
+| The role runs: `libre_devops.python` first, then the roles of the YAML | [terraform-ansible-role](https://github.com/libre-devops/terraform-ansible-role) |
+
+### What you edit
+
+[`config/linux-ansible.yaml`](./stacks/linux-ansible/config/linux-ansible.yaml), which fits
+[`schema/config.schema.json`](./stacks/linux-ansible/schema/config.schema.json). Only `servers` has
+to be there.
+
+| Key | What it decides |
+|-----|-----------------|
+| `servers` | The servers, by name. Each has an `os` (a name from the [catalogue of the AMI calculator](https://github.com/libre-devops/terraform-aws-ami-calculator#the-catalogue), such as `AmazonLinux2023`, `Ubuntu24.04`, `RHEL9` or `AlmaLinux9`), an `instance_type`, a `zone` (`a` or `b`), and an `image` when it has to stay on one. |
+| A server's `key_delivery` | How the session's SSH key reaches it. `instance-connect`: EC2 Instance Connect keeps the key for 60 seconds. `run-command`: Run Command writes it for the length of the session, for an image without EC2 Instance Connect. Left out, the first for Amazon Linux 2023 and Ubuntu and the second for every other system. |
+| `configure.roles` | Galaxy roles, each with its version, run in this order on every server. |
+| `configure.vars` | The roles' variables, as you would write them in a playbook. |
+| `configure.ready_timeout`, `configure.session_timeout` | How long to wait for a new server, and after how long nothing of a session is left even if nothing closed it. |
+| `network` | The range of the VPC, from /16 to /20, and the ports the servers reach the internet on: 443 unless you add to it. |
+| `stack.protected` | `false` for a stack that is destroyed again. `true` makes EC2 refuse to terminate the servers and keeps the log bucket while it holds logs. |
+
+### Deploying it
+
+**Linux Ansible - deploy** plans and applies the stack in the workload account with
+`configure = true`, then shows what came of it:
+
+1. The apply builds the servers, opens the session, runs the roles and closes the session.
+2. The session's close script runs whatever happened before, so a role that failed leaves no
+   session open and no key behind.
+3. [`scripts/linux-ansible-check.sh`](./scripts/linux-ansible-check.sh) asks the servers
+   themselves, through Run Command and not through Ansible: Python answers, `sshd` runs with every
+   setting the YAML gives `libre_devops.ssh_bootstrap`, and no key of a session is left. It also
+   checks that no server has a public address, a key pair or an inbound rule, and that no session
+   is still open.
+
+Tick `destroy_after` for a run that ends with nothing left. Otherwise **Linux Ansible - destroy**
+takes the stack down, with the logs in its bucket.
+
+```bash
+gh workflow run linux-ansible-deploy.yml -f workspace=dev -f destroy_after=true
+```
+
+Signed in to the workload account yourself, with `AWS_TFSTATE_BUCKET` and `AWS_TFSTATE_REGION` set
+to its state bucket, `TF_WORKSPACE=dev TF_VAR_configure=true just apply linux-ansible` and
+`just linux-ansible-check` do the same against the same state. Your machine then needs what the
+session does: the AWS CLI version 2, the
+[Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html),
+`ssh`, `jq` and Ansible.
+
+### Things to know
+
+- While it is up the stack costs under 10 US cents an hour with the two servers of the committed
+  config, at London's on-demand prices in December 2026: the
+  [NAT gateway](https://aws.amazon.com/vpc/pricing/) and its address, which are most of it, and
+  the [servers](https://aws.amazon.com/ec2/pricing/on-demand/). A session costs nothing. The
+  **Leftovers** workflow fails while the stack is up, which is what it is for.
+- Without `TF_VAR_configure=true` an apply builds or updates the servers and configures nothing.
+  After an apply with it, such an apply takes the session and the role runs out of the state, and
+  changes nothing on the servers.
+- The roles run at every deployment. A role that is written to be run twice changes nothing the
+  second time.
+- A newer image of an operating system replaces its server at the next deployment, and the roles
+  then configure the new one. A server with an `image` stays on that image.
+- The servers reach the internet through the NAT gateway, on port 443 only: Systems Manager, and
+  package repositories that are read over HTTPS. Add a port to `network.egress_ports` for a
+  repository that is read over another one, such as 80 for plain HTTP.
+- The identity that runs the apply needs to start sessions on the servers. The deployment role of
+  the account bootstrap is an administrator. For one that is not,
+  `terraform output -raw operator_policy_json` gives the policy for exactly these servers. It
+  names the account, so it is a sensitive output and no log shows it.
+- A protected stack is not destroyed until `stack.protected` is `false` again and deployed.
+
 ## Leftovers
 
 Stacks and module tests in the workload account are built to be destroyed. The **Leftovers** workflow
@@ -221,6 +306,8 @@ with placeholder account numbers. Signed in yourself, `just validate-policy <fil
 | Marketplace image reference (publisher, offer, SKU) | Amazon Machine Image id | Both come from a calculator module, by the short name of the operating system. |
 | Application Gateway | Application Load Balancer | |
 | Azure Bastion and Run Command | AWS Systems Manager Session Manager and Run Command | Nothing to deploy, and no inbound rule. |
+| Azure Bastion native client tunnel, opened for a pipeline run | SSH session through Session Manager (`AWS-StartSSHSession`) | Both come from a session module, which gives Ansible its hosts and closes what it opened. |
+| Microsoft Entra ID login for Linux, with a short-lived SSH certificate | EC2 Instance Connect, with a public key that lasts 60 seconds | Neither leaves a key on the machine. |
 | Key Vault certificate | AWS Certificate Manager certificate | |
 | App Configuration, Key Vault secret | Systems Manager Parameter Store | |
 | Azure Functions | AWS Lambda | |
@@ -228,7 +315,7 @@ with placeholder account numbers. Signed in yourself, `just validate-policy <fil
 
 Libre DevOps Azure repositories: [azure-tenant](https://github.com/libre-devops/azure-tenant) for
 the organisation stack, and [azure-orchestration](https://github.com/libre-devops/azure-orchestration)
-for the workload stack.
+for the workload stacks.
 
 ## Developing
 

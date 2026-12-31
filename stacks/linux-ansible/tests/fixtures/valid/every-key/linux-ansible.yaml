@@ -1,0 +1,39 @@
+# Every key the schema has: a stack that stays, so no module has anything to warn about.
+tags:
+  environment: tst
+  cost_centre: "1888/67"
+  owner: platform
+  additional_tags:
+    Service: fixture
+
+stack:
+  protected: true
+
+network:
+  cidr_block: 10.44.0.0/20
+  egress_ports: [443, 80]
+
+servers:
+  web-1:
+    os: Ubuntu24.04
+    instance_type: t3.micro
+    zone: b
+    key_delivery: instance-connect
+  db:
+    os: RHEL9
+    instance_type: t4g.small
+    image: RHEL-9.6.0_HVM-20250910-arm64-0-Hourly2-GP3
+    zone: a
+
+configure:
+  roles:
+    - name: libre_devops.ssh_bootstrap
+      version: 1.0.0
+    - name: libre_devops.openvox
+      version: 1.0.0
+  vars:
+    ssh_bootstrap_sshd_settings:
+      PasswordAuthentication: false
+    openvox_classes: [profile::base]
+  ready_timeout: 300
+  session_timeout: 1800

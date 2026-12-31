@@ -1,0 +1,56 @@
+# What stacks/linux-ansible builds, and what Ansible does to it. The schema is in
+# ../schema/config.schema.json, and `just yaml` checks this file against it.
+
+tags:
+  cost_centre: platform
+  owner: platform
+
+stack:
+  # false is for a stack that is deployed, looked at and destroyed. true is for one that stays: EC2
+  # refuses to terminate the servers and the log bucket is kept while it holds logs, so a destroy
+  # fails until this is false again and deployed.
+  protected: false
+
+network:
+  cidr_block: 10.30.0.0/16
+  # The ports the servers reach the internet on, through the NAT gateway. 443 is Systems Manager,
+  # and a package repository that is read over HTTPS. Add 80 for one that is read over plain HTTP.
+  egress_ports: [443]
+
+# The servers. A key is the server's name in the Ansible inventory and the end of its name in AWS.
+# Every setting of a server can be left out: the ones app has are the ones used then.
+servers:
+  app:
+    # A name from the catalogue of terraform-aws-ami-calculator. The image is the newest one for
+    # the processor of the instance type.
+    os: AmazonLinux2023
+    instance_type: t4g.micro
+    # image: the name of one image, to stay on it. Left out, the server has the newest image, and
+    # a newer one replaces the server at the next deployment.
+    # Which of the stack's two Availability Zones: a or b.
+    zone: a
+  data:
+    os: AlmaLinux9
+    zone: b
+    # How the session's SSH key reaches the server. instance-connect: EC2 Instance Connect keeps it
+    # for 60 seconds, each time a connection starts. run-command: Run Command writes it for the
+    # length of the session, for an image without EC2 Instance Connect. Left out, it is
+    # instance-connect for Amazon Linux 2023 and Ubuntu and run-command for every other system.
+    key_delivery: run-command
+
+configure:
+  # Galaxy roles, run in this order on every server, each at the version written here. Before them
+  # the stack runs libre_devops.python, which gives a server a Python that Ansible can use.
+  roles:
+    - name: libre_devops.ssh_bootstrap
+      version: 1.0.0
+  # The roles' variables, as you would write them in a playbook.
+  vars:
+    ssh_bootstrap_sshd_settings:
+      PasswordAuthentication: false
+      PermitRootLogin: false
+      X11Forwarding: false
+  # Seconds to wait for a new server to start and connect to Systems Manager.
+  ready_timeout: 600
+  # Seconds after which nothing of the session is left, even if nothing closed it.
+  session_timeout: 3600

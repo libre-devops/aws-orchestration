@@ -1,0 +1,5 @@
+# A /21 leaves subnets of /29.
+servers:
+  app: {}
+network:
+  cidr_block: 10.30.0.0/21

@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 # No job here signs in to AWS. The organization stack is applied by hand: its plans show account
-# email addresses and the names of real people, which do not belong in a public log. The linux-web
-# stack has workflows of its own, started by hand.
+# email addresses and the names of real people, which do not belong in a public log. The workload
+# stacks have workflows of their own, started by hand.
 jobs:
   # The YAML the stacks read, checked as a deployment's would be: it fits its schema (with ldo and
   # with LibreDevOpsHelpers, side by side), and files broken on purpose are refused. On Windows too.

@@ -1,0 +1,6 @@
+# A role is pinned.
+servers:
+  app: {}
+configure:
+  roles:
+    - name: libre_devops.ssh_bootstrap
