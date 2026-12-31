@@ -253,6 +253,7 @@ session does: the AWS CLI version 2, the
   [NAT gateway](https://aws.amazon.com/vpc/pricing/) and its address, which are most of it, and
   the [servers](https://aws.amazon.com/ec2/pricing/on-demand/). A session costs nothing. The
   **Leftovers** workflow fails while the stack is up, which is what it is for.
+- A deployment of the committed config takes about five minutes, and a destroy about two.
 - Without `TF_VAR_configure=true` an apply builds or updates the servers and configures nothing.
   After an apply with it, such an apply takes the session and the role runs out of the state, and
   changes nothing on the servers.
@@ -267,6 +268,8 @@ session does: the AWS CLI version 2, the
   the account bootstrap is an administrator. For one that is not,
   `terraform output -raw operator_policy_json` gives the policy for exactly these servers. It
   names the account, so it is a sensitive output and no log shows it.
+- A plan warns that the log bucket is deleted with its logs, which is right for a stack that is
+  built to be destroyed. With `stack.protected: true` it warns about nothing.
 - A protected stack is not destroyed until `stack.protected` is `false` again and deployed.
 
 ## Leftovers
