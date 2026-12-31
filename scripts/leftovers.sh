@@ -65,6 +65,14 @@ sweep_region() {
   row "$f" free "Flow log" --region "$r" ec2 describe-flow-logs --query 'FlowLogs[].[LogDestinationType,TrafficType]'
   row "$f" free "Log group" --region "$r" logs describe-log-groups --query 'logGroups[].[logGroupName]'
   row "$f" free "Parameter Store value" --region "$r" ssm describe-parameters --query 'Parameters[].[Name]'
+  # A queue's address holds the account number, which row() takes out.
+  row "$f" free "SQS queue" --region "$r" sqs list-queues --query '(QueueUrls || `[]`)[]'
+  row "$f" free "EventBridge rule, not one a service made" --region "$r" events list-rules --query 'Rules[?ManagedBy==null].[Name,State]'
+  row "$f" free "Event bus, not the default one" --region "$r" events list-event-buses --query 'EventBuses[?Name!=`default`].[Name]'
+  row "$f" free "Event archive" --region "$r" events list-archives --query 'Archives[].[ArchiveName]'
+  row "$f" free "EventBridge connection" --region "$r" events list-connections --query 'Connections[].[Name]'
+  row "$f" free "API destination" --region "$r" events list-api-destinations --query 'ApiDestinations[].[Name]'
+  row "$f" free "Log resource policy" --region "$r" logs describe-resource-policies --query 'resourcePolicies[].[policyName]'
 }
 
 for r in "${regions[@]}"; do sweep_region "$r" & done
@@ -72,6 +80,9 @@ wait
 
 g="$work/global"
 : > "$g"
+# A hosted zone is billed for the whole month once it is twelve hours old.
+row "$g" billed "Route 53 hosted zone" route53 list-hosted-zones --query 'HostedZones[].[Name,Config.PrivateZone]'
+row "$g" billed "Route 53 health check" route53 list-health-checks --query 'HealthChecks[].[HealthCheckConfig.Type]'
 row "$g" free "S3 bucket" s3api list-buckets --query 'Buckets[].[Name]'
 row "$g" free "IAM role" iam list-roles --query 'Roles[?!starts_with(Path, `/aws-service-role/`) && !starts_with(Path, `/aws-reserved/`)].[RoleName]'
 row "$g" free "Instance profile" iam list-instance-profiles --query 'InstanceProfiles[].[InstanceProfileName]'
