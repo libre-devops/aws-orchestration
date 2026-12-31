@@ -37,6 +37,7 @@ sweep_region() {
   row "$f" billed "NAT gateway" --region "$r" ec2 describe-nat-gateways --filter Name=state,Values=pending,available --query "NatGateways[].[State,$name]"
   row "$f" billed "Elastic IP address" --region "$r" ec2 describe-addresses --query "Addresses[].[Domain,$name]"
   row "$f" billed "Load balancer" --region "$r" elbv2 describe-load-balancers --query 'LoadBalancers[].[Type,LoadBalancerName]'
+  row "$f" billed "VPN connection" --region "$r" ec2 describe-vpn-connections --filters Name=state,Values=pending,available --query "VpnConnections[].[State,$name]"
   row "$f" billed "Interface endpoint" --region "$r" ec2 describe-vpc-endpoints --filters Name=vpc-endpoint-type,Values=Interface,GatewayLoadBalancer --query 'VpcEndpoints[].[VpcEndpointType,ServiceName]'
   row "$f" billed "EBS volume" --region "$r" ec2 describe-volumes --query 'Volumes[].[VolumeType,Size,State]'
   row "$f" billed "EBS snapshot" --region "$r" ec2 describe-snapshots --owner-ids self --query 'Snapshots[].[VolumeSize,Description]'
@@ -59,6 +60,8 @@ sweep_region() {
   row "$f" free "Target group" --region "$r" elbv2 describe-target-groups --query 'TargetGroups[].[TargetGroupName]'
   row "$f" free "Lambda function" --region "$r" lambda list-functions --query 'Functions[].[FunctionName,Runtime]'
   row "$f" free "VPC, not the default one" --region "$r" ec2 describe-vpcs --filters Name=is-default,Values=false --query "Vpcs[].[CidrBlock,$name]"
+  row "$f" free "Virtual private gateway" --region "$r" ec2 describe-vpn-gateways --filters Name=state,Values=pending,available --query "VpnGateways[].[State,$name]"
+  row "$f" free "Customer gateway" --region "$r" ec2 describe-customer-gateways --filters Name=state,Values=pending,available --query "CustomerGateways[].[State,$name]"
   row "$f" free "Gateway endpoint" --region "$r" ec2 describe-vpc-endpoints --filters Name=vpc-endpoint-type,Values=Gateway --query 'VpcEndpoints[].[ServiceName]'
   row "$f" free "Security group, not a default one" --region "$r" ec2 describe-security-groups --query 'SecurityGroups[?GroupName!=`default`].[GroupName]'
   row "$f" free "Network interface" --region "$r" ec2 describe-network-interfaces --query 'NetworkInterfaces[].[InterfaceType,Status,Description]'
