@@ -109,6 +109,7 @@ key and, unless you ask for a NAT gateway, no way out of the VPC at all.
 | Interface endpoints for AWS Systems Manager, which take only this account's credentials | [terraform-aws-vpc-endpoint](https://github.com/libre-devops/terraform-aws-vpc-endpoint) |
 | Four security groups, each letting through only what the next one needs | [terraform-aws-security-group](https://github.com/libre-devops/terraform-aws-security-group) |
 | An Auto Scaling group of Amazon Linux 2023 instances that follows their CPU | [terraform-aws-autoscaling-group](https://github.com/libre-devops/terraform-aws-autoscaling-group) |
+| Their image: the newest Amazon Linux 2023 for the processor of the instance type | [terraform-aws-ami-calculator](https://github.com/libre-devops/terraform-aws-ami-calculator) |
 | An internal application load balancer: HTTPS on TLS 1.2 and 1.3, HTTP only as a redirect | [terraform-aws-lb](https://github.com/libre-devops/terraform-aws-lb) |
 | The listener's certificate, self-signed unless you bring one | [terraform-aws-acm-certificate](https://github.com/libre-devops/terraform-aws-acm-certificate) |
 | A setting in Parameter Store that the instances read when they start | [terraform-aws-ssm-parameter](https://github.com/libre-devops/terraform-aws-ssm-parameter) |
@@ -217,6 +218,7 @@ with placeholder account numbers. Signed in yourself, `just validate-policy <fil
 | Network security group | Security group | A security group belongs to a network interface, not to a subnet. |
 | Private endpoint | Interface VPC endpoint (AWS PrivateLink) | |
 | Virtual machine scale set | EC2 Auto Scaling group with a launch template | |
+| Marketplace image reference (publisher, offer, SKU) | Amazon Machine Image id | Both come from a calculator module, by the short name of the operating system. |
 | Application Gateway | Application Load Balancer | |
 | Azure Bastion and Run Command | AWS Systems Manager Session Manager and Run Command | Nothing to deploy, and no inbound rule. |
 | Key Vault certificate | AWS Certificate Manager certificate | |

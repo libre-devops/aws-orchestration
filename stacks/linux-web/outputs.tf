@@ -15,6 +15,11 @@ output "egress" {
   value       = local.network.egress
 }
 
+output "fleet_image_name" {
+  description = "Name of the image the instances start from."
+  value       = module.ami.names["fleet"]
+}
+
 output "greeting_parameter_name" {
   description = "Name of the parameter that holds what the page says."
   value       = local.greeting_parameter

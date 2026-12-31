@@ -46,6 +46,15 @@ mock_provider "aws" {
     }
   }
 
+  mock_data "aws_ami" {
+    defaults = {
+      id               = "ami-0123456789abcdef0"
+      name             = "al2023-ami-2023.12.20261219.0-kernel-6.18-arm64"
+      architecture     = "arm64"
+      root_device_name = "/dev/xvda"
+    }
+  }
+
   mock_data "aws_vpc_endpoint_service" {
     defaults = {
       vpc_endpoint_policy_supported = true

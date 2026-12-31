@@ -17,15 +17,16 @@ data "aws_availability_zones" "available" {
   }
 }
 
-# The image follows the instance type: arm64 for a Graviton type, x86_64 for the others.
-data "aws_ec2_instance_type" "fleet" {
-  instance_type = local.fleet.instance_type
-}
+# The newest Amazon Linux 2023 image, for the processor of the instance type: arm64 for a Graviton
+# type, x86_64 for the others. A new image changes the launch template at the next deployment, and
+# the group then replaces its instances one after the other.
+module "ami" {
+  source  = "libre-devops/ami-calculator/aws"
+  version = "~> 6.0"
 
-# The newest Amazon Linux 2023 image. A new one changes the launch template at the next deployment,
-# and the group then replaces its instances one after the other.
-data "aws_ssm_parameter" "al2023" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-${local.architecture}"
+  images = {
+    fleet = { os = "AmazonLinux2023", instance_type = local.fleet.instance_type, region = local.region }
+  }
 }
 
 locals {
@@ -67,10 +68,9 @@ locals {
   # a line in the instances' start script, so that a new greeting is a new launch template.
   greeting_version = parseint(substr(sha256(local.greeting), 0, 7), 16)
 
-  nat          = local.network.egress == "nat"
-  self_signed  = local.certificate_id == null
-  architecture = contains(data.aws_ec2_instance_type.fleet.supported_architectures, "arm64") ? "arm64" : "x86_64"
-  zones        = slice(data.aws_availability_zones.available.names, 0, 2)
+  nat         = local.network.egress == "nat"
+  self_signed = local.certificate_id == null
+  zones       = slice(data.aws_availability_zones.available.names, 0, 2)
 
   # Everything the stack names has "web" in its name, so it never meets a module's own test in the
   # same account. The names of a load balancer and of a target group are up to 32 characters.
@@ -539,13 +539,13 @@ module "autoscaling_group" {
       wait_for_elb_capacity = local.fleet.min_size
 
       launch_template = {
-        image_id               = data.aws_ssm_parameter.al2023.insecure_value
+        image_id               = module.ami.ids["fleet"]
         instance_type          = local.fleet.instance_type
         vpc_security_group_ids = [module.security_group.ids[local.groups.instances]]
         iam_instance_profile   = module.iam_role.instance_profile_names[local.instance_role]
 
         # Given, so that nothing about the image has to be read while other parts of the stack change.
-        root_block_device = { device_name = "/dev/xvda" }
+        root_block_device = { device_name = module.ami.root_device_names["fleet"] }
 
         user_data = templatefile("${path.module}/files/user-data.sh.tftpl", {
           region             = local.region
