@@ -27,6 +27,10 @@ update-ldo-pwsh:
 leftovers *regions:
     bash ./scripts/leftovers.sh {{ regions }}
 
+# What IAM Access Analyzer makes of the policies in a file (a JSON array), in the account you are signed in to.
+validate-policy file:
+    bash ./scripts/validate-policy.sh {{ file }}
+
 # Format every Terraform file in place.
 fmt:
     terraform fmt -recursive

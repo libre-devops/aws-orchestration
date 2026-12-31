@@ -1,0 +1,48 @@
+name: Validate policy
+
+# Asks IAM Access Analyzer what it makes of IAM policies: the check a policy gets before it goes
+# into a module, an example or a stack. It creates nothing and changes nothing, and fails on an
+# error or a security warning. The policies are printed in the log of the run, so send them with
+# placeholder account numbers.
+
+on:
+  workflow_dispatch:
+    inputs:
+      policies:
+        description: 'A JSON array: [{"name": "reader", "type": "IDENTITY_POLICY", "document": {}}]. See scripts/validate-policy.sh.'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate the policies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: validate-policy
+          mask-aws-account-id: true
+
+      - name: Validate the policies
+        env:
+          LDO_IN_POLICIES: ${{ inputs.policies }}
+        run: |
+          set -uo pipefail
+          ./scripts/validate-policy.sh - <<< "$LDO_IN_POLICIES" | tee findings.txt
+          code=${PIPESTATUS[0]}
+          { echo '```'; cat findings.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"

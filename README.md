@@ -105,6 +105,16 @@ endpoints, volumes, snapshots, keys, secrets, databases) and fails when it finds
 what has no charge but should have gone with a stack. It only reads, and prints kinds and names, never
 ids. Signed in yourself, `just leftovers` runs the same [script](./scripts/leftovers.sh).
 
+## Validate policy
+
+An IAM policy is checked with [IAM Access Analyzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-validation.html)
+before it goes into a module, an example or a stack. The **Validate policy** workflow does that from
+GitHub: give it a JSON array of policies, each with a `name`, a `type` (`IDENTITY_POLICY` unless it
+says otherwise) and the `document`, and it lists what Access Analyzer finds and fails on an error or a
+security warning. It creates nothing. The policies are printed in the log of the run, so send them
+with placeholder account numbers. Signed in yourself, `just validate-policy <file>` runs the same
+[script](./scripts/validate-policy.sh).
+
 ## Azure equivalent
 
 | Azure | AWS | Notes |
