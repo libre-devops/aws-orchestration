@@ -74,6 +74,10 @@ jobs:
       - name: Test the probe
         run: uv run --quiet --no-project --python 3.14 python -m unittest discover -s stacks/linux-web/tests -p 'test_*.py'
 
+      # The function of the events stack, with made-up events.
+      - name: Test the events function
+        run: uv run --quiet --no-project --python 3.14 python -m unittest discover -s stacks/events/tests -p 'test_*.py'
+
       - name: ShellCheck the scripts
         run: shellcheck --severity=warning scripts/*.sh
 

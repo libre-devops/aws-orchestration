@@ -1,0 +1,17 @@
+# Every key the schema has, each with another value than the default.
+tags:
+  environment: tst
+  cost_centre: "1888/67"
+  owner: platform
+  additional_tags:
+    Service: fixture
+
+stack:
+  protected: true
+
+schedule:
+  rate: 5 minutes
+
+queues:
+  customer_key: true
+  source_account_condition: false

@@ -1,0 +1,2 @@
+schedule:
+  rate: rate(1 minute)

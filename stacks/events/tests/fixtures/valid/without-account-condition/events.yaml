@@ -1,0 +1,6 @@
+# Queue policies that name the bucket and the rules but not the account, and nothing else changed.
+stack:
+  protected: true
+
+queues:
+  source_account_condition: false

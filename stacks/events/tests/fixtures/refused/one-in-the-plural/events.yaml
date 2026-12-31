@@ -1,0 +1,5 @@
+stack:
+  protected: true
+
+schedule:
+  rate: 1 minutes

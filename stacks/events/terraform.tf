@@ -1,0 +1,19 @@
+terraform {
+  required_version = ">= 1.17.0, < 2.0.0"
+
+  required_providers {
+    archive = {
+      source  = "hashicorp/archive"
+      version = ">= 2.8.0, < 3.0.0"
+    }
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 6.74.0, < 7.0.0"
+    }
+  }
+
+  # The bucket, region and key come from init (-backend-config). The lock is a file beside the state.
+  backend "s3" {
+    use_lockfile = true
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/libre-devops/aws-orchestration/main/stacks/events/schema/config.schema.json",
+  "title": "Events",
+  "description": "What stacks/events builds: a bucket that tells a queue what lands in it, and EventBridge rules that send to a queue and to a function. Every key can be left out.",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "tags": {
+      "description": "Inputs of terraform-aws-tags for everything the stack tags.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "description": "Environment code.",
+          "enum": [
+            "poc",
+            "mvp",
+            "dev",
+            "tst",
+            "stg",
+            "uat",
+            "ppd",
+            "prd"
+          ]
+        },
+        "cost_centre": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who pays."
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who to ask. A team name, not a person's address."
+        },
+        "additional_tags": {
+          "description": "Tags, added to the stack's own.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "minProperties": 1
+    },
+    "stack": {
+      "description": "How long the stack is meant to live.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protected": {
+          "description": "true keeps the bucket while it holds objects, so a destroy fails until it is false again. false is for a stack that is built to be destroyed.",
+          "type": "boolean"
+        }
+      }
+    },
+    "schedule": {
+      "description": "The rule on a schedule, which sends to the ticks queue.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rate": {
+          "description": "How often the rule sends: a whole number and minutes, hours or days. The unit is in the singular for 1 (1 minute) and in the plural for the others (5 minutes), which the plan checks.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]* (minute|hour|day)s?$"
+        }
+      }
+    },
+    "queues": {
+      "description": "All the queues of the stack: their encryption and their policies.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "customer_key": {
+          "description": "false: SQS encrypts the queues with a key it owns, at no charge. true: a KMS key of the stack's own, which is billed by the hour and lets the key policy say who may use it.",
+          "type": "boolean"
+        },
+        "source_account_condition": {
+          "description": "true: a queue only takes from EventBridge and S3 what they send for this account (aws:SourceAccount), as well as for the one rule or bucket (aws:SourceArn). false: the rule or the bucket only.",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

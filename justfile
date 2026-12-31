@@ -40,6 +40,10 @@ linux-web-check ws="dev":
 linux-ansible-check ws="dev":
     bash ./scripts/linux-ansible-check.sh {{ ws }}
 
+# Check a deployed events stack, signed in to its account: an object and a tick, followed to the queues and the function.
+events-check ws="dev":
+    bash ./scripts/events-check.sh {{ ws }}
+
 # Format every Terraform file in place.
 fmt:
     terraform fmt -recursive
@@ -63,8 +67,8 @@ validate:
     }
     Show-LdoFindingsSummary
 
-# Run each stack's terraform tests (mocked provider, no cloud credentials) and the tests of the
-# linux-web probe (a made-up load balancer on this machine). Needs uv and openssl.
+# Run each stack's terraform tests (mocked provider, no cloud credentials), those of the events
+# function (made-up events) and those of the linux-web probe (a made-up load balancer on this machine). Needs uv and openssl.
 test:
     #!/usr/bin/env pwsh
     Set-StrictMode -Version Latest
@@ -79,6 +83,9 @@ test:
     Write-Host "== the probe of stacks/linux-web =="
     uv run --quiet --no-project --python 3.14 python -m unittest discover -s stacks/linux-web/tests -p 'test_*.py'
     if ($LASTEXITCODE -ne 0) { throw "The tests of the probe failed." }
+    Write-Host "== the function of stacks/events =="
+    uv run --quiet --no-project --python 3.14 python -m unittest discover -s stacks/events/tests -p 'test_*.py'
+    if ($LASTEXITCODE -ne 0) { throw "The tests of the events function failed." }
 
 # Check the YAML files as CI does, for every stack: the config, the people example and the valid
 # fixtures fit their schema, and every broken fixture is refused, by ldo and by LibreDevOpsHelpers
@@ -100,7 +107,8 @@ yaml:
         @{ Schema = "$stack/schema/config.schema.json"; Good = @("$stack/config", "$stack/tests/fixtures/valid/config", "$stack/tests/fixtures/valid/config-user"); Broken = "$stack/tests/fixtures/broken/config" },
         @{ Schema = "$stack/schema/people.schema.json"; Good = $people; Broken = "$stack/tests/fixtures/broken/people" },
         @{ Schema = "stacks/linux-web/schema/config.schema.json"; Good = @("stacks/linux-web/config", "stacks/linux-web/tests/fixtures/valid"); Broken = "stacks/linux-web/tests/fixtures/broken" },
-        @{ Schema = "stacks/linux-ansible/schema/config.schema.json"; Good = @("stacks/linux-ansible/config", "stacks/linux-ansible/tests/fixtures/valid"); Broken = "stacks/linux-ansible/tests/fixtures/broken" }
+        @{ Schema = "stacks/linux-ansible/schema/config.schema.json"; Good = @("stacks/linux-ansible/config", "stacks/linux-ansible/tests/fixtures/valid"); Broken = "stacks/linux-ansible/tests/fixtures/broken" },
+        @{ Schema = "stacks/events/schema/config.schema.json"; Good = @("stacks/events/config", "stacks/events/tests/fixtures/valid"); Broken = "stacks/events/tests/fixtures/broken" }
     )
     $missed = @()
     $refused = 0

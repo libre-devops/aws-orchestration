@@ -1,0 +1,24 @@
+# What stacks/events builds. Every key can be left out: the values here are the ones used then.
+# The schema is in ../schema/config.schema.json, and `just yaml` checks this file against it.
+
+tags:
+  cost_centre: platform
+  owner: platform
+
+stack:
+  # false is for a stack that is deployed, looked at and destroyed. true is for one that stays: the
+  # bucket is kept while it holds objects, so a destroy fails until this is false again and deployed.
+  protected: false
+
+schedule:
+  # How often the rule sends to the ticks queue: "N minutes", "N hours" or "N days", and "1 minute",
+  # "1 hour" or "1 day" for one.
+  rate: 1 minute
+
+queues:
+  # false: SQS encrypts the queues with a key it owns, at no charge. true: a KMS key of the stack's
+  # own, which is billed by the hour and lets the key policy say who may use it.
+  customer_key: false
+  # true: a queue only takes from EventBridge and S3 what they send for this account
+  # (aws:SourceAccount), as well as for the one rule or bucket (aws:SourceArn).
+  source_account_condition: true

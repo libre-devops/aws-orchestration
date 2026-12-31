@@ -1,0 +1,6 @@
+# The queues under a KMS key of the stack's own, and nothing else changed.
+stack:
+  protected: true
+
+queues:
+  customer_key: true

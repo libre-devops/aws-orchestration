@@ -10,7 +10,7 @@
 # AWS Orchestration
 
 Stacks that put the Libre DevOps Terraform modules for AWS together: one for a whole organisation,
-applied by hand, and two for workloads, deployed and destroyed from GitHub Actions. A stack is
+applied by hand, and three for workloads, deployed and destroyed from GitHub Actions. A stack is
 driven by YAML files.
 
 [![CI](https://github.com/libre-devops/aws-orchestration/actions/workflows/ci.yml/badge.svg)](https://github.com/libre-devops/aws-orchestration/actions/workflows/ci.yml)
@@ -272,6 +272,83 @@ session does: the AWS CLI version 2, the
   built to be destroyed. With `stack.protected: true` it warns about nothing.
 - A protected stack is not destroyed until `stack.protected` is `false` again and deployed.
 
+## Events: a bucket, queues and a function
+
+[`stacks/events`](./stacks/events) tells queues and a function what happens in an account, built to be
+deployed, looked at and destroyed. It is the AWS half of a SIEM that reads its logs from AWS, both
+ways round. A connector that pulls polls the objects queue, which says which files have landed in the
+bucket. A push starts at an EventBridge rule, which hands an event to a function as it happens.
+
+| It builds | With |
+|-----------|------|
+| A bucket that tells a queue of every new object under `incoming/`, and EventBridge of everything | [terraform-aws-s3-bucket](https://github.com/libre-devops/terraform-aws-s3-bucket) |
+| Three queues, each of which takes from one service: `objects` from the bucket, `ticks` from a rule on a schedule, and `undelivered`, the dead-letter queue of the rules. The first two have one of their own as well, for a message that is read five times and never deleted | [terraform-aws-sqs-queue](https://github.com/libre-devops/terraform-aws-sqs-queue) |
+| Two rules on the default event bus: one sends to the ticks queue on a schedule, the other hands the event of each new object to the function | [terraform-aws-eventbridge](https://github.com/libre-devops/terraform-aws-eventbridge) |
+| A Lambda function that writes one line about each event | [terraform-aws-lambda-function](https://github.com/libre-devops/terraform-aws-lambda-function) |
+| Its log group, and a role that can write to it and do nothing else | [terraform-aws-cloudwatch-log-group](https://github.com/libre-devops/terraform-aws-cloudwatch-log-group), [terraform-aws-iam-role](https://github.com/libre-devops/terraform-aws-iam-role) |
+| A KMS key for the queues, when you ask for one | [terraform-aws-kms-key](https://github.com/libre-devops/terraform-aws-kms-key) |
+
+### What you edit
+
+[`config/events.yaml`](./stacks/events/config/events.yaml), which fits
+[`schema/config.schema.json`](./stacks/events/schema/config.schema.json). Every key can be left out.
+
+| Key | What it decides |
+|-----|-----------------|
+| `stack.protected` | `false` for a stack that is destroyed again. `true` keeps the bucket while it holds objects. |
+| `schedule.rate` | How often the rule sends to the ticks queue, such as `1 minute`, `5 minutes` or `1 hour`. |
+| `queues.customer_key` | `false`: SQS encrypts the queues with a key it owns. `true`: a KMS key of the stack's own, whose policy lets S3 and EventBridge use it. |
+| `queues.source_account_condition` | `true`: the queue policies ask for this account (`aws:SourceAccount`) as well as for the bucket or the rule (`aws:SourceArn`). `false`: for the bucket or the rule only. |
+
+### Deploying it
+
+**Events - deploy** plans and applies the stack in the workload account, then shows that it works:
+
+1. [`scripts/events-check.sh`](./scripts/events-check.sh) puts a small object in the bucket. It waits
+   for the objects queue to name it and for the function to write a line about it.
+2. It waits for a tick in the ticks queue, and looks in the undelivered queue, which has to be empty.
+   Every step runs, whatever came of the one before, and a table at the end says what arrived.
+3. A second plan has to find nothing to change.
+
+Tick `destroy_after` for a run that ends with nothing left. Otherwise **Events - destroy** takes the
+stack down, with the objects in its bucket and the messages in its queues.
+
+```bash
+gh workflow run events-deploy.yml -f workspace=dev -f destroy_after=true
+```
+
+Signed in to the workload account yourself, with `AWS_TFSTATE_BUCKET` and `AWS_TFSTATE_REGION` set
+to its state bucket, `TF_WORKSPACE=dev just plan events`, `TF_WORKSPACE=dev just apply events` and
+`just events-check` do the same against the same state.
+
+### Things to know
+
+- Nothing is billed by the hour with the committed config. What is left is pennies:
+  [SQS requests](https://aws.amazon.com/sqs/pricing/), the
+  [events of S3 that go to EventBridge](https://aws.amazon.com/eventbridge/pricing/),
+  [Lambda](https://aws.amazon.com/lambda/pricing/) and the objects in the bucket. With
+  `customer_key: true` there is a [KMS key](https://aws.amazon.com/kms/pricing/) as well, 1 US dollar a
+  month billed by the hour, and the **Leftovers** workflow fails while it is there.
+- S3 takes [about five minutes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-event-notifications-eventbridge.html)
+  to act on the notifications of a new bucket. The check waits until the bucket is that old.
+- The check waits 150 seconds for a tick, and counts only one that was sent after the ticks queue last
+  changed. With a `rate` of more than two minutes it can fail just after a deployment.
+- The undelivered queue has the same encryption and the same kind of policy as the ticks queue. An
+  event that neither of them takes is lost, and the undelivered queue is then empty. So when no tick
+  arrives, the check prints the rule's metrics, `InvocationsFailedToBeSentToDlq` among them.
+- `customer_key: true` set back to `false` deletes the key.
+  [Messages that were encrypted with it](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.html)
+  cannot be read after that, so empty the queues first, or destroy the stack and deploy it again.
+- Nothing reads the queues but the check. A message in `objects` or `ticks` is deleted after four
+  days, and one in a dead-letter queue after 14.
+- A connector needs a role of its own, which may read the objects queue and the bucket. The stack makes
+  none.
+- A plan always warns that the undelivered queue has no dead-letter queue, because it is one. It also
+  warns that the bucket is deleted with its objects, unless `stack.protected` is `true`, and that the
+  queue policies leave the account out, when `source_account_condition` is `false`.
+- A destroy of a protected stack fails at the bucket while it holds objects, and the rules and the
+  function can be gone by then. Set `stack.protected` to `false` and deploy before you destroy it.
+
 ## Leftovers
 
 Stacks and module tests in the workload account are built to be destroyed. The **Leftovers** workflow
@@ -315,6 +392,10 @@ with placeholder account numbers. Signed in yourself, `just validate-policy <fil
 | Key Vault certificate | AWS Certificate Manager certificate | |
 | App Configuration, Key Vault secret | Systems Manager Parameter Store | |
 | Azure Functions | AWS Lambda | |
+| Event Grid system topic of a storage account, with a subscription to a Storage queue or a Service Bus queue | S3 event notification to an Amazon SQS queue | The bucket tells the queue itself. |
+| Event Grid subscription to a function | Amazon EventBridge rule with a Lambda function as its target | |
+| Timer trigger of Azure Functions | EventBridge rule on a schedule | |
+| Service Bus dead-letter queue | Amazon SQS dead-letter queue | A queue of its own, which a rule can use as well. |
 | Storage account for diagnostic logs | S3 bucket | |
 
 Libre DevOps Azure repositories: [azure-tenant](https://github.com/libre-devops/azure-tenant) for
@@ -324,6 +405,6 @@ for the workload stacks.
 ## Developing
 
 `just validate` runs the format check, validate, TFLint and Trivy on every stack, `just test` runs
-the Terraform tests (a mocked provider and made-up people, no AWS account) and the tests of the
-linux-web probe, and `just yaml` checks the YAML files against their schemas and that every broken
-fixture is refused. CI runs the same.
+the Terraform tests (a mocked provider and made-up people, no AWS account), the tests of the
+linux-web probe and those of the events function, and `just yaml` checks the YAML files against their
+schemas and that every broken fixture is refused. CI runs the same.
