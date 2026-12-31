@@ -116,6 +116,11 @@ locals {
     },
   ]
 
+  # Lambda needs up to 20 minutes to delete the network interfaces of a function in a VPC, and
+  # until then the subnets and the probe's security group cannot be deleted. The provider gives a
+  # subnet 20 minutes, which a destroy comes within a minute of.
+  probe_interface_timeouts = { delete = "45m" }
+
   # A certificate of your own is named by its id, so that no account number is written in the YAML.
   certificate_arn = local.self_signed ? one(module.acm[*].arns[local.certificate_name]) : "arn:${data.aws_partition.current.partition}:acm:${local.region}:${data.aws_caller_identity.current.account_id}:certificate/${local.certificate_id}"
 }
@@ -242,8 +247,8 @@ module "vpc" {
 
       subnets = merge(
         {
-          "private-a" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 0), availability_zone = local.zones[0], route_table = "private" }
-          "private-b" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 1), availability_zone = local.zones[1], route_table = "private" }
+          "private-a" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 0), availability_zone = local.zones[0], route_table = "private", timeouts = local.probe_interface_timeouts }
+          "private-b" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 1), availability_zone = local.zones[1], route_table = "private", timeouts = local.probe_interface_timeouts }
         },
         {
           for name, subnet in {
@@ -314,6 +319,7 @@ module "security_group" {
       (local.groups.probe) = {
         vpc_id      = local.vpc_id
         description = "Probe of the web service"
+        timeouts    = local.probe_interface_timeouts
 
         egress = {
           https = { security_group = local.groups.alb, port = 443, description = "HTTPS to the load balancer" }

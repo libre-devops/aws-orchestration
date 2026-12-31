@@ -147,7 +147,8 @@ the stack down, with the logs in its bucket.
 gh workflow run linux-web-deploy.yml -f workspace=dev -f destroy_after=true
 ```
 
-Signed in yourself, `TF_WORKSPACE=dev just plan linux-web`, `TF_WORKSPACE=dev just apply linux-web`
+Signed in to the workload account yourself, with `AWS_TFSTATE_BUCKET` and `AWS_TFSTATE_REGION` set
+to its state bucket, `TF_WORKSPACE=dev just plan linux-web`, `TF_WORKSPACE=dev just apply linux-web`
 and `just linux-web-check` do the same against the same state.
 
 ### Things to know
@@ -159,6 +160,11 @@ and `just linux-web-check` do the same against the same state.
   the [NAT gateway](https://aws.amazon.com/vpc/pricing/) and its address, and the
   [instances](https://aws.amazon.com/ec2/pricing/on-demand/). The **Leftovers** workflow fails while
   the stack is up, which is what it is for.
+- A destroy takes about 25 minutes. Everything that is billed is gone in the first three. The rest
+  is a wait for the network interfaces of the probe: Lambda needs
+  [up to 20 minutes to delete them](https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html#configuration-vpc-enis),
+  and until then the subnets and the probe's security group cannot be deleted. The stack gives
+  those deletes 45 minutes.
 - The page is served by Python from the image, a stand-in for an application, so the instances
   download nothing. An application that has to download packages needs `egress: nat`.
 - To open the page from your own machine, forward a port through an instance:
