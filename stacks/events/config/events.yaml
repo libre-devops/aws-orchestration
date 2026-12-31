@@ -19,6 +19,7 @@ queues:
   # false: SQS encrypts the queues with a key it owns, at no charge. true: a KMS key of the stack's
   # own, which is billed by the hour and lets the key policy say who may use it.
   customer_key: false
-  # true: a queue only takes from EventBridge and S3 what they send for this account
-  # (aws:SourceAccount), as well as for the one rule or bucket (aws:SourceArn).
+  # true: a queue only takes from EventBridge what it sends for this account (aws:SourceAccount), as
+  # well as for the stack's rules (aws:SourceArn). false: for the rules only, which is for finding
+  # out what EventBridge sends. S3 is always asked for both.
   source_account_condition: true

@@ -78,7 +78,7 @@
           "type": "boolean"
         },
         "source_account_condition": {
-          "description": "true: a queue only takes from EventBridge and S3 what they send for this account (aws:SourceAccount), as well as for the one rule or bucket (aws:SourceArn). false: the rule or the bucket only.",
+          "description": "true: a queue only takes from EventBridge what it sends for this account (aws:SourceAccount), as well as for the stack's rules (aws:SourceArn). false: for the rules only. S3 is always asked for both.",
           "type": "boolean"
         }
       }

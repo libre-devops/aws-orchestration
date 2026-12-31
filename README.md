@@ -298,7 +298,7 @@ bucket. A push starts at an EventBridge rule, which hands an event to a function
 | `stack.protected` | `false` for a stack that is destroyed again. `true` keeps the bucket while it holds objects. |
 | `schedule.rate` | How often the rule sends to the ticks queue, such as `1 minute`, `5 minutes` or `1 hour`. |
 | `queues.customer_key` | `false`: SQS encrypts the queues with a key it owns. `true`: a KMS key of the stack's own, whose policy lets S3 and EventBridge use it. |
-| `queues.source_account_condition` | `true`: the queue policies ask for this account (`aws:SourceAccount`) as well as for the bucket or the rule (`aws:SourceArn`). `false`: for the bucket or the rule only. |
+| `queues.source_account_condition` | `true`: the queue policies ask EventBridge for this account (`aws:SourceAccount`) as well as for the rule (`aws:SourceArn`). `false`: for the rule only. S3 is always asked for both. |
 
 ### Deploying it
 
@@ -343,9 +343,8 @@ to its state bucket, `TF_WORKSPACE=dev just plan events`, `TF_WORKSPACE=dev just
   days, and one in a dead-letter queue after 14.
 - A connector needs a role of its own, which may read the objects queue and the bucket. The stack makes
   none.
-- A plan always warns that the undelivered queue has no dead-letter queue, because it is one. It also
-  warns that the bucket is deleted with its objects, unless `stack.protected` is `true`, and that the
-  queue policies leave the account out, when `source_account_condition` is `false`.
+- A plan warns that the bucket is deleted with its objects, unless `stack.protected` is `true`, and
+  that EventBridge is not asked for the account, when `source_account_condition` is `false`.
 - A destroy of a protected stack fails at the bucket while it holds objects, and the rules and the
   function can be gone by then. Set `stack.protected` to `false` and deploy before you destroy it.
 

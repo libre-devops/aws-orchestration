@@ -58,10 +58,12 @@ locals {
 
   # Who may send to each queue: one service, for one bucket or for the stack's own rules. The module
   # writes the account into the policy when source_accounts is null, and leaves it out when it is [].
+  # The setting is for EventBridge alone, whose rule ARNs hold the account id.
   source_accounts = local.source_account_condition ? null : []
   senders = {
     objects = {
-      ObjectsBucket = { services = ["s3.amazonaws.com"], source_arns = [local.bucket_arn], source_accounts = local.source_accounts }
+      # Always with the account: a bucket's ARN has no account id in it, and S3 sends the account.
+      ObjectsBucket = { services = ["s3.amazonaws.com"], source_arns = [local.bucket_arn], source_accounts = null }
     }
     ticks = {
       TicksRule = { services = ["events.amazonaws.com"], source_arns = [local.rule_arns.ticks], source_accounts = local.source_accounts }
@@ -145,41 +147,33 @@ module "kms_key" {
   }
 }
 
-# The dead-letter queue of every rule target. It has none of its own, which the module warns about,
-# so it is a call by itself: the tests replace this one and plan the other queues as they are. A
-# message stays for 14 days, the longest SQS allows, so that there is time to look.
-module "undelivered_queue" {
-  source  = "libre-devops/sqs-queue/aws"
-  version = "~> 6.0"
-
-  region = local.region
-  tags   = module.tags.tags
-
-  queues = {
-    (local.queue_names.undelivered) = {
-      kms_master_key_id         = local.key_arn
-      senders                   = local.senders.undelivered
-      message_retention_seconds = 1209600
-      dead_letter               = { enabled = false }
-    }
-  }
-}
-
 # The objects queue is told which files have landed, and whoever reads the files polls it. The ticks
-# queue has something new in it as often as the schedule says.
+# queue has something new in it as often as the schedule says. The undelivered queue is the
+# dead-letter queue of every rule target, so it has none of its own, and it keeps a message for 14
+# days, the longest SQS allows, so that there is time to look.
 module "sqs_queue" {
   source  = "libre-devops/sqs-queue/aws"
-  version = "~> 6.0"
+  version = "~> 6.1"
 
   region = local.region
   tags   = module.tags.tags
 
-  queues = {
-    for queue in ["objects", "ticks"] : local.queue_names[queue] => {
-      kms_master_key_id = local.key_arn
-      senders           = local.senders[queue]
-    }
-  }
+  queues = merge(
+    {
+      for queue in ["objects", "ticks"] : local.queue_names[queue] => {
+        kms_master_key_id = local.key_arn
+        senders           = local.senders[queue]
+      }
+    },
+    {
+      (local.queue_names.undelivered) = {
+        kms_master_key_id         = local.key_arn
+        senders                   = local.senders.undelivered
+        is_dead_letter_queue      = true
+        message_retention_seconds = 1209600
+      }
+    },
+  )
 }
 
 # Tells the objects queue of what lands under incoming/, and EventBridge of everything. S3 sends a
@@ -285,7 +279,7 @@ locals {
       targets = {
         ticks-queue = {
           arn                = module.sqs_queue.arns[local.queue_names.ticks]
-          dead_letter_config = { arn = module.undelivered_queue.arns[local.queue_names.undelivered] }
+          dead_letter_config = { arn = module.sqs_queue.arns[local.queue_names.undelivered] }
         }
       }
     }
@@ -302,7 +296,7 @@ locals {
         function = {
           arn                = module.lambda_function.arns[local.function_name]
           lambda_permission  = true
-          dead_letter_config = { arn = module.undelivered_queue.arns[local.queue_names.undelivered] }
+          dead_letter_config = { arn = module.sqs_queue.arns[local.queue_names.undelivered] }
         }
       }
     }

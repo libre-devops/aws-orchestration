@@ -3,10 +3,8 @@
 # it makes a zip file on this machine only.
 #
 # A warning from a module's check fails a run, and a test can expect only the stack's own checks. The
-# undelivered queue has no dead-letter queue of its own, which its module warns about, so a made-up
-# output stands in its place in every run. The bucket module warns about a stack that is not
-# protected, so the run of the committed config does the same with that one, and every fixture is
-# protected.
+# bucket module warns about a stack that is not protected, so a made-up output stands in its place
+# in the run of the committed config, and every fixture is protected.
 
 mock_provider "aws" {
   override_during = plan
@@ -82,13 +80,6 @@ mock_provider "aws" {
   }
 }
 
-override_module {
-  target = module.undelivered_queue
-  outputs = {
-    arns = { "sqs-ldo-euw2-default-evt-undelivered" = "arn:aws:sqs:eu-west-2:111122223333:sqs-ldo-euw2-default-evt-undelivered" }
-  }
-}
-
 # The committed config, which is the defaults: a tick a minute, no key of the stack's own, and the
 # account in every queue policy.
 run "committed_config" {
@@ -126,13 +117,18 @@ run "committed_config" {
 
   # The queues.
   assert {
-    condition     = sort(keys(module.sqs_queue.queues)) == tolist(["sqs-ldo-euw2-default-evt-objects", "sqs-ldo-euw2-default-evt-ticks"])
-    error_message = "The objects queue and the ticks queue should be the two queues of their module."
+    condition     = sort(keys(module.sqs_queue.queues)) == tolist(["sqs-ldo-euw2-default-evt-objects", "sqs-ldo-euw2-default-evt-ticks", "sqs-ldo-euw2-default-evt-undelivered"])
+    error_message = "The objects, ticks and undelivered queues should be the three queues of their module."
   }
 
   assert {
-    condition     = alltrue([for name, q in module.sqs_queue.queues : q.dead_letter_name == "${name}-dlq"])
+    condition     = alltrue([for name, q in module.sqs_queue.queues : q.dead_letter_name == "${name}-dlq" if !endswith(name, "-undelivered")])
     error_message = "The objects queue and the ticks queue should each have a dead-letter queue."
+  }
+
+  assert {
+    condition     = module.sqs_queue.queues["sqs-ldo-euw2-default-evt-undelivered"].dead_letter_name == null && module.sqs_queue.queues["sqs-ldo-euw2-default-evt-undelivered"].message_retention_seconds == 1209600
+    error_message = "The undelivered queue is a dead-letter queue itself: it should have none of its own, and keep a message for 14 days."
   }
 
   assert {
@@ -178,7 +174,7 @@ run "committed_config" {
   }
 
   assert {
-    condition     = alltrue(flatten([for rule in values(local.rules) : [for target in values(rule.targets) : target.dead_letter_config.arn == "arn:aws:sqs:eu-west-2:111122223333:sqs-ldo-euw2-default-evt-undelivered"]]))
+    condition     = length(module.eventbridge.targets) == 2 && alltrue([for target in values(module.eventbridge.targets) : target.dead_letter_arn == "arn:aws:sqs:eu-west-2:111122223333:sqs-ldo-euw2-default-evt-undelivered"])
     error_message = "Every target of every rule should have the undelivered queue as its dead-letter queue."
   }
 
@@ -263,8 +259,8 @@ run "customer_key" {
   }
 }
 
-# source_account_condition on its own: the bucket and the rules are named as before, the account is
-# not, and the stack says so.
+# source_account_condition on its own: the bucket and the rules are named as before, EventBridge is
+# no longer asked for the account, S3 still is, and the stack says so.
 run "without_account_condition" {
   command = plan
 
@@ -275,8 +271,13 @@ run "without_account_condition" {
   expect_failures = [check.senders_are_held_to_the_account]
 
   assert {
-    condition     = !output.source_account_condition && alltrue(flatten([for queue in values(local.senders) : [for sender in values(queue) : try(length(sender.source_accounts) == 0, false)]]))
-    error_message = "Without the condition every sender should have an empty list of accounts."
+    condition     = !output.source_account_condition && alltrue(flatten([for queue in values(local.senders) : [for sender in values(queue) : try(length(sender.source_accounts) == 0, false) if sender.services == ["events.amazonaws.com"]]]))
+    error_message = "Without the condition every EventBridge sender should have an empty list of accounts."
+  }
+
+  assert {
+    condition     = local.senders.objects.ObjectsBucket.services == ["s3.amazonaws.com"] && local.senders.objects.ObjectsBucket.source_accounts == null
+    error_message = "S3 should be asked for the account whatever the setting: a bucket's ARN has no account id in it."
   }
 
   assert {
