@@ -1,0 +1,61 @@
+#!/bin/bash
+# Serves one page on port 8080 that says which instance answered: a stand-in for an application.
+# Python is in the image, so nothing is downloaded and the instance needs no way out of the VPC.
+# Greeting version ${greeting_version}.
+set -euo pipefail
+
+# The greeting, read with the instance's role. A new instance can be up before its way to Systems
+# Manager is, so this tries for five minutes.
+greeting=""
+for attempt in $(seq 1 30); do
+  if greeting=$(aws ssm get-parameter --region '${region}' --name '${greeting_parameter}' --with-decryption --query Parameter.Value --output text); then
+    break
+  fi
+  echo "Attempt $attempt to read the greeting failed."
+  sleep 10
+done
+if [ -z "$greeting" ]; then
+  echo "Could not read ${greeting_parameter}." >&2
+  exit 1
+fi
+
+# IMDSv2: a token first, then the questions.
+token=$(curl -sS --fail -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 300' http://169.254.169.254/latest/api/token)
+metadata() {
+  curl -sS --fail -H "X-aws-ec2-metadata-token: $token" "http://169.254.169.254/latest/meta-data/$1"
+}
+
+install -d -m 0755 /srv/web
+GREETING="$greeting" INSTANCE_ID="$(metadata instance-id)" ZONE="$(metadata placement/availability-zone)" python3 - <<'PAGE'
+import html
+import json
+import os
+
+status = {"greeting": os.environ["GREETING"], "instance": os.environ["INSTANCE_ID"], "zone": os.environ["ZONE"]}
+with open("/srv/web/status.json", "w") as f:
+    json.dump(status, f)
+with open("/srv/web/index.html", "w") as f:
+    f.write("<!doctype html>\n<title>Linux web</title>\n<h1>%s</h1>\n<p>%s in %s</p>\n" % (
+        html.escape(status["greeting"]), html.escape(status["instance"]), html.escape(status["zone"])))
+PAGE
+
+cat > /etc/systemd/system/web.service <<'UNIT'
+[Unit]
+Description=Linux web page
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -m http.server 8080 --directory /srv/web
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now web.service

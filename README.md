@@ -9,8 +9,9 @@
 
 # AWS Orchestration
 
-Stacks that put the Libre DevOps Terraform modules for AWS together for a whole account or
-organisation. A stack is driven by YAML files and applied by hand.
+Stacks that put the Libre DevOps Terraform modules for AWS together: one for a whole organisation,
+applied by hand, and one for a workload, deployed and destroyed from GitHub Actions. A stack is
+driven by YAML files.
 
 [![CI](https://github.com/libre-devops/aws-orchestration/actions/workflows/ci.yml/badge.svg)](https://github.com/libre-devops/aws-orchestration/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/libre-devops/aws-orchestration)](./LICENSE)
@@ -96,6 +97,86 @@ which do not belong in a public log.
 - The stack takes over an organisation that already exists with
   `terraform import module.organization.aws_organizations_organization.this <organisation id>`.
 
+## Linux web service
+
+[`stacks/linux-web`](./stacks/linux-web) is a web service on Linux that nothing outside its VPC can
+reach, built to be deployed, looked at and destroyed. The instances have no public address, no SSH
+key and, unless you ask for a NAT gateway, no way out of the VPC at all.
+
+| It builds | With |
+|-----------|------|
+| A VPC with two private subnets in two Availability Zones, and its flow logs | [terraform-aws-vpc](https://github.com/libre-devops/terraform-aws-vpc) |
+| Interface endpoints for AWS Systems Manager, which take only this account's credentials | [terraform-aws-vpc-endpoint](https://github.com/libre-devops/terraform-aws-vpc-endpoint) |
+| Four security groups, each letting through only what the next one needs | [terraform-aws-security-group](https://github.com/libre-devops/terraform-aws-security-group) |
+| An Auto Scaling group of Amazon Linux 2023 instances that follows their CPU | [terraform-aws-autoscaling-group](https://github.com/libre-devops/terraform-aws-autoscaling-group) |
+| An internal application load balancer: HTTPS on TLS 1.2 and 1.3, HTTP only as a redirect | [terraform-aws-lb](https://github.com/libre-devops/terraform-aws-lb) |
+| The listener's certificate, self-signed unless you bring one | [terraform-aws-acm-certificate](https://github.com/libre-devops/terraform-aws-acm-certificate) |
+| A setting in Parameter Store that the instances read when they start | [terraform-aws-ssm-parameter](https://github.com/libre-devops/terraform-aws-ssm-parameter) |
+| A Lambda function inside the VPC that asks the load balancer for the page | [terraform-aws-lambda-function](https://github.com/libre-devops/terraform-aws-lambda-function) |
+| The roles of the instances and of the function | [terraform-aws-iam-role](https://github.com/libre-devops/terraform-aws-iam-role) |
+| A bucket for the flow logs and the load balancer's access logs, and the function's log group | [terraform-aws-s3-bucket](https://github.com/libre-devops/terraform-aws-s3-bucket), [terraform-aws-cloudwatch-log-group](https://github.com/libre-devops/terraform-aws-cloudwatch-log-group) |
+
+### What you edit
+
+[`config/linux-web.yaml`](./stacks/linux-web/config/linux-web.yaml), which fits
+[`schema/config.schema.json`](./stacks/linux-web/schema/config.schema.json). Every key can be left out.
+
+| Key | What it decides |
+|-----|-----------------|
+| `stack.protected` | `false` for a stack that is destroyed again. `true` turns on the load balancer's deletion protection and keeps the log bucket while it holds logs. |
+| `network.egress` | `endpoints`: no way out of the VPC. `nat`: a NAT gateway, for instances that have to reach the internet. |
+| `network.cidr_block` | The range of the VPC, from /16 to /19. The subnets are 8 bits smaller, and a load balancer needs /27 or larger. |
+| `fleet` | The instance type, the fewest and the most instances, and the CPU percentage the group aims for. The image is arm64 for a Graviton type and x86_64 for the others. |
+| `page.greeting` | What the page says. A new greeting replaces the instances one after the other. |
+| `listener` | The name the certificate is for, and the id of a certificate of your own in AWS Certificate Manager. |
+
+### Deploying it
+
+**Linux web - deploy** plans and applies the stack in the workload account, then shows that it works:
+
+1. The apply is done when the instances answer the load balancer's health check.
+2. [`scripts/linux-web-check.sh`](./scripts/linux-web-check.sh) has Systems Manager run a command on
+   every instance, and calls the function, which gets the page over HTTPS from inside the VPC and
+   says which instances answered.
+3. A second plan has to find nothing to change.
+
+Tick `destroy_after` for a run that ends with nothing left. Otherwise **Linux web - destroy** takes
+the stack down, with the logs in its bucket.
+
+```bash
+gh workflow run linux-web-deploy.yml -f workspace=dev -f destroy_after=true
+```
+
+Signed in yourself, `TF_WORKSPACE=dev just plan linux-web`, `TF_WORKSPACE=dev just apply linux-web`
+and `just linux-web-check` do the same against the same state.
+
+### Things to know
+
+- While it is up the stack costs about 10 US cents an hour with either kind of egress, at London's
+  on-demand prices in December 2026. Billed by the hour: the
+  [load balancer](https://aws.amazon.com/elasticloadbalancing/pricing/), the
+  [interface endpoints](https://aws.amazon.com/privatelink/pricing/) (three, each in two zones) or
+  the [NAT gateway](https://aws.amazon.com/vpc/pricing/) and its address, and the
+  [instances](https://aws.amazon.com/ec2/pricing/on-demand/). The **Leftovers** workflow fails while
+  the stack is up, which is what it is for.
+- The page is served by Python from the image, a stand-in for an application, so the instances
+  download nothing. An application that has to download packages needs `egress: nat`.
+- To open the page from your own machine, forward a port through an instance:
+  `aws ssm start-session --target <instance id> --document-name AWS-StartPortForwardingSession --parameters portNumber=8080,localPortNumber=8080`.
+  It needs the [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
+- The self-signed certificate's private key is in the Terraform state, and nothing but the probe
+  trusts it. For a service that stays, request a certificate in AWS Certificate Manager with
+  [terraform-aws-acm-certificate](https://github.com/libre-devops/terraform-aws-acm-certificate),
+  and give its id in `listener.certificate_id`.
+- A plan warns about what a stack that is built to be destroyed leaves off: deletion protection,
+  a bucket that is deleted with its logs, and the self-signed certificate. With
+  `stack.protected: true` and a certificate of your own it warns about nothing.
+- A new Amazon Linux image changes the launch template at the next deployment, and the group then
+  replaces its instances a few at a time, as it does for a new greeting or instance type.
+- The first Auto Scaling group of an account can fail to start its first instance with
+  `Authentication Failure`, while AWS makes the service's own role. Deploy again.
+- A protected stack is not destroyed until `stack.protected` is `false` again and deployed.
+
 ## Leftovers
 
 Stacks and module tests in the workload account are built to be destroyed. The **Leftovers** workflow
@@ -126,11 +207,24 @@ with placeholder account numbers. Signed in yourself, `just validate-policy <fil
 | Microsoft Entra ID users and groups | IAM Identity Center identity store | |
 | Azure role definition and role assignment | Permission set and account assignment | |
 | Azure subscriptions | AWS accounts | |
+| Virtual network, subnets and NSG flow logs | VPC, subnets and VPC flow logs | |
+| Network security group | Security group | A security group belongs to a network interface, not to a subnet. |
+| Private endpoint | Interface VPC endpoint (AWS PrivateLink) | |
+| Virtual machine scale set | EC2 Auto Scaling group with a launch template | |
+| Application Gateway | Application Load Balancer | |
+| Azure Bastion and Run Command | AWS Systems Manager Session Manager and Run Command | Nothing to deploy, and no inbound rule. |
+| Key Vault certificate | AWS Certificate Manager certificate | |
+| App Configuration, Key Vault secret | Systems Manager Parameter Store | |
+| Azure Functions | AWS Lambda | |
+| Storage account for diagnostic logs | S3 bucket | |
 
-Libre DevOps Azure repository: [azure-tenant](https://github.com/libre-devops/azure-tenant).
+Libre DevOps Azure repositories: [azure-tenant](https://github.com/libre-devops/azure-tenant) for
+the organisation stack, and [azure-orchestration](https://github.com/libre-devops/azure-orchestration)
+for the workload stack.
 
 ## Developing
 
 `just validate` runs the format check, validate, TFLint and Trivy on every stack, `just test` runs
-the Terraform tests (a mocked provider and made-up people, no AWS account), and `just yaml` checks
-the YAML files against their schemas and that every broken fixture is refused. CI runs the same.
+the Terraform tests (a mocked provider and made-up people, no AWS account) and the tests of the
+linux-web probe, and `just yaml` checks the YAML files against their schemas and that every broken
+fixture is refused. CI runs the same.

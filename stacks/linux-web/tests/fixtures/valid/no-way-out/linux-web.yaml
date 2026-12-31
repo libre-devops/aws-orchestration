@@ -1,0 +1,10 @@
+# A stack that stays, with no way out of its VPC and a certificate of your own.
+stack:
+  protected: true
+
+network:
+  egress: endpoints
+
+listener:
+  server_name: web.example.com
+  certificate_id: 12345678-1234-1234-1234-123456789012

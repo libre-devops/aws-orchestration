@@ -27,6 +27,10 @@ stacks/*/people/*.yml
 # Engine cache used by some justfiles
 .ldo/
 
+# The zip Terraform makes of a Lambda function, and Python's cache
+**/.build/
+__pycache__/
+
 # OS and editor
 .DS_Store
 .idea/

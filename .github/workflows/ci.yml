@@ -9,8 +9,9 @@ on:
 permissions:
   contents: read
 
-# No job here signs in to AWS. The stacks are applied by hand: their plans show account email
-# addresses and the names of real people, which do not belong in a public log.
+# No job here signs in to AWS. The organization stack is applied by hand: its plans show account
+# email addresses and the names of real people, which do not belong in a public log. The linux-web
+# stack has workflows of its own, started by hand.
 jobs:
   # The YAML the stacks read, checked as a deployment's would be: it fits its schema (with ldo and
   # with LibreDevOpsHelpers, side by side), and files broken on purpose are refused. On Windows too.
@@ -66,6 +67,15 @@ jobs:
             terraform -chdir="${d%/}" validate
             terraform -chdir="${d%/}" test
           done
+
+      # The probe of the linux-web stack, against a load balancer made up on the runner. Python 3.14
+      # is the function's runtime.
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: Test the probe
+        run: uv run --quiet --no-project --python 3.14 python -m unittest discover -s stacks/linux-web/tests -p 'test_*.py'
+
+      - name: ShellCheck the scripts
+        run: shellcheck --severity=warning scripts/*.sh
 
       - name: Setup TFLint
         uses: terraform-linters/setup-tflint@b480b8fcdaa6f2c577f8e4fa799e89e756bb7c93 # v6.2.2

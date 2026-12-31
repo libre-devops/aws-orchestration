@@ -8,8 +8,8 @@
 # remote s3 backend, reading the state coordinates from the environment variables published by the
 # account bootstrap:
 #   export AWS_TFSTATE_BUCKET=...  AWS_TFSTATE_REGION=...
-# Sign in first with `aws login` or `aws sso login`: no access keys. There is no destroy recipe: a
-# stack here holds things an account has one of.
+# Sign in first with `aws login` or `aws sso login`: no access keys. There is no destroy recipe: the
+# organization stack holds things an account has one of, and linux-web is destroyed by its workflow.
 
 set shell := ["pwsh", "-NoProfile", "-Command"]
 
@@ -30,6 +30,10 @@ leftovers *regions:
 # What IAM Access Analyzer makes of the policies in a file (a JSON array), in the account you are signed in to.
 validate-policy file:
     bash ./scripts/validate-policy.sh {{ file }}
+
+# Check a deployed linux-web stack, signed in to its account: instances, Systems Manager and the probe.
+linux-web-check ws="dev":
+    bash ./scripts/linux-web-check.sh {{ ws }}
 
 # Format every Terraform file in place.
 fmt:
@@ -54,7 +58,8 @@ validate:
     }
     Show-LdoFindingsSummary
 
-# Run each stack's terraform tests (mocked provider, no cloud credentials).
+# Run each stack's terraform tests (mocked provider, no cloud credentials) and the tests of the
+# linux-web probe (a made-up load balancer on this machine). Needs uv and openssl.
 test:
     #!/usr/bin/env pwsh
     Set-StrictMode -Version Latest
@@ -66,10 +71,13 @@ test:
         terraform "-chdir=$path" test
         if ($LASTEXITCODE -ne 0) { throw "terraform test failed in $path." }
     }
+    Write-Host "== the probe of stacks/linux-web =="
+    uv run --quiet --no-project --python 3.14 python -m unittest discover -s stacks/linux-web/tests -p 'test_*.py'
+    if ($LASTEXITCODE -ne 0) { throw "The tests of the probe failed." }
 
-# Check the YAML files as CI does: the config, the people example and the valid fixtures fit their
-# schema, and every broken fixture is refused, by ldo and by LibreDevOpsHelpers side by side. Your
-# own files in people/ are checked too when there are any. Needs uv and LibreDevOpsHelpers 3.4.1 or
+# Check the YAML files as CI does, for both stacks: the config, the people example and the valid
+# fixtures fit their schema, and every broken fixture is refused, by ldo and by LibreDevOpsHelpers
+# side by side. Your own files in people/ are checked too when there are any. Needs uv and LibreDevOpsHelpers 3.4.1 or
 # later (just update-ldo-pwsh). The extension lets Windows PowerShell run the script file just
 # writes.
 [extension(".ps1")]
@@ -85,7 +93,8 @@ yaml:
     if (@(Get-ChildItem -Path "$stack/people" -Recurse -File | Where-Object { $_.Extension -in '.yaml', '.yml' }).Count -gt 0) { $people += "$stack/people" }
     $sets = @(
         @{ Schema = "$stack/schema/config.schema.json"; Good = @("$stack/config", "$stack/tests/fixtures/valid/config", "$stack/tests/fixtures/valid/config-user"); Broken = "$stack/tests/fixtures/broken/config" },
-        @{ Schema = "$stack/schema/people.schema.json"; Good = $people; Broken = "$stack/tests/fixtures/broken/people" }
+        @{ Schema = "$stack/schema/people.schema.json"; Good = $people; Broken = "$stack/tests/fixtures/broken/people" },
+        @{ Schema = "stacks/linux-web/schema/config.schema.json"; Good = @("stacks/linux-web/config", "stacks/linux-web/tests/fixtures/valid"); Broken = "stacks/linux-web/tests/fixtures/broken" }
     )
     $missed = @()
     $refused = 0

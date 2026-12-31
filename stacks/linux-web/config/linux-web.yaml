@@ -1,0 +1,38 @@
+# What stacks/linux-web builds. Every key can be left out: the values here are the ones used then.
+# The schema is in ../schema/config.schema.json, and `just yaml` checks this file against it.
+
+tags:
+  cost_centre: platform
+  owner: platform
+
+stack:
+  # false is for a stack that is deployed, looked at and destroyed. true is for one that stays: the
+  # load balancer cannot be deleted and the log bucket is kept while it holds logs, so a destroy
+  # fails until this is false again and deployed.
+  protected: false
+
+network:
+  cidr_block: 10.20.0.0/16
+  # endpoints: no way out of the VPC. The instances reach Systems Manager through interface endpoints.
+  # nat: a NAT gateway, for instances that have to reach the internet.
+  egress: endpoints
+
+fleet:
+  # The image follows the type: arm64 for a Graviton type such as this one, x86_64 for the others.
+  instance_type: t4g.nano
+  min_size: 2
+  max_size: 4
+  # The group adds and removes instances to keep their average CPU near this percentage.
+  cpu_target: 50
+
+page:
+  # What the page says. Changed, the group replaces its instances one after the other.
+  greeting: Hello from Libre DevOps
+
+# With no certificate_id the stack makes a self-signed certificate for server_name, so it needs no
+# domain. For a certificate of your own give both keys:
+#   certificate_id: its id in AWS Certificate Manager, in the account and Region of the stack. The
+#                   id is the last part of its ARN, so no account number is written here.
+#   server_name:    a name the certificate is for
+listener:
+  server_name: web.libredevops.internal

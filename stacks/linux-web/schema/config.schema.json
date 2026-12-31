@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/libre-devops/aws-orchestration/main/stacks/linux-web/schema/config.schema.json",
+  "title": "Linux web service",
+  "description": "What stacks/linux-web builds: an Auto Scaling group of Linux instances behind an internal load balancer. Every key can be left out.",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "tags": {
+      "description": "Inputs of terraform-aws-tags for everything the stack tags.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "description": "Environment code.",
+          "enum": [
+            "poc",
+            "mvp",
+            "dev",
+            "tst",
+            "stg",
+            "uat",
+            "ppd",
+            "prd"
+          ]
+        },
+        "cost_centre": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who pays."
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who to ask. A team name, not a person's address."
+        },
+        "additional_tags": {
+          "description": "Tags, added to the stack's own.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "minProperties": 1
+    },
+    "stack": {
+      "description": "How long the stack is meant to live.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protected": {
+          "description": "true turns on the load balancer's deletion protection and keeps the log bucket while it holds logs, so a destroy fails until it is false again. false is for a stack that is built to be destroyed.",
+          "type": "boolean"
+        }
+      }
+    },
+    "network": {
+      "description": "The VPC of the service.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cidr_block": {
+          "description": "IPv4 range of the VPC, from /16 to /19. The stack cuts its subnets out of it, each 8 bits smaller, and a load balancer needs a subnet of /27 or larger.",
+          "type": "string",
+          "pattern": "^((25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])/1[6-9]$"
+        },
+        "egress": {
+          "description": "How the instances reach AWS. endpoints: interface endpoints for Systems Manager and no way out of the VPC. nat: a NAT gateway.",
+          "enum": [
+            "endpoints",
+            "nat"
+          ]
+        }
+      }
+    },
+    "fleet": {
+      "description": "The Auto Scaling group.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "instance_type": {
+          "description": "EC2 instance type. The image is arm64 for a Graviton type and x86_64 for the others.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*\\.[a-z0-9]+$"
+        },
+        "min_size": {
+          "description": "Fewest instances. 2 or more keeps the service in two Availability Zones.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "max_size": {
+          "description": "Most instances. Not below min_size.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "cpu_target": {
+          "description": "Average CPU percentage the group keeps its instances near.",
+          "type": "number",
+          "minimum": 10,
+          "maximum": 90
+        }
+      }
+    },
+    "page": {
+      "description": "What the instances serve.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "greeting": {
+          "description": "What the page says. It is kept in Parameter Store, and a new one replaces the instances.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "listener": {
+      "description": "The HTTPS listener of the load balancer.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "server_name": {
+          "description": "The name the certificate is for, which a request asks for.",
+          "type": "string",
+          "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+        },
+        "certificate_id": {
+          "description": "Id of a certificate of your own in AWS Certificate Manager, in the account and Region of the stack: the last part of its ARN. Left out, the stack makes a self-signed one.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      },
+      "if": {
+        "required": [
+          "certificate_id"
+        ]
+      },
+      "then": {
+        "required": [
+          "server_name"
+        ]
+      }
+    }
+  }
+}
