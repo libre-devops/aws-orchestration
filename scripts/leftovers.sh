@@ -38,7 +38,11 @@ sweep_region() {
   row "$f" billed "Elastic IP address" --region "$r" ec2 describe-addresses --query "Addresses[].[Domain,$name]"
   row "$f" billed "Load balancer" --region "$r" elbv2 describe-load-balancers --query 'LoadBalancers[].[Type,LoadBalancerName]'
   row "$f" billed "VPN connection" --region "$r" ec2 describe-vpn-connections --filters Name=state,Values=pending,available --query "VpnConnections[].[State,$name]"
-  row "$f" billed "Interface endpoint" --region "$r" ec2 describe-vpc-endpoints --filters Name=vpc-endpoint-type,Values=Interface,GatewayLoadBalancer --query 'VpcEndpoints[].[VpcEndpointType,ServiceName]'
+  row "$f" billed "VPC endpoint, not a gateway one" --region "$r" ec2 describe-vpc-endpoints --filters Name=vpc-endpoint-type,Values=Interface,GatewayLoadBalancer,Resource,ServiceNetwork --query "VpcEndpoints[].[VpcEndpointType,State,$name]"
+  row "$f" billed "Resolver endpoint" --region "$r" route53resolver list-resolver-endpoints --query 'ResolverEndpoints[].[Direction,Status,Name]'
+  row "$f" billed "Transit gateway attachment" --region "$r" ec2 describe-transit-gateway-attachments --filters Name=state,Values=initiating,pendingAcceptance,pending,available,modifying --query "TransitGatewayAttachments[].[ResourceType,State,$name]"
+  # Counted as billed until a live run has shown what one costs.
+  row "$f" billed "Resource gateway" --region "$r" vpc-lattice list-resource-gateways --query 'items[].[status,name]'
   row "$f" billed "EBS volume" --region "$r" ec2 describe-volumes --query 'Volumes[].[VolumeType,Size,State]'
   row "$f" billed "EBS snapshot" --region "$r" ec2 describe-snapshots --owner-ids self --query 'Snapshots[].[VolumeSize,Description]'
   row "$f" billed "AMI" --region "$r" ec2 describe-images --owners self --query 'Images[].[Name]'
@@ -63,6 +67,12 @@ sweep_region() {
   row "$f" free "Virtual private gateway" --region "$r" ec2 describe-vpn-gateways --filters Name=state,Values=pending,available --query "VpnGateways[].[State,$name]"
   row "$f" free "Customer gateway" --region "$r" ec2 describe-customer-gateways --filters Name=state,Values=pending,available --query "CustomerGateways[].[State,$name]"
   row "$f" free "Gateway endpoint" --region "$r" ec2 describe-vpc-endpoints --filters Name=vpc-endpoint-type,Values=Gateway --query 'VpcEndpoints[].[ServiceName]'
+  row "$f" free "Endpoint service" --region "$r" ec2 describe-vpc-endpoint-service-configurations --query "ServiceConfigurations[].[ServiceState,$name]"
+  row "$f" free "Resource configuration" --region "$r" vpc-lattice list-resource-configurations --query 'items[].[status,name]'
+  row "$f" free "Transit gateway" --region "$r" ec2 describe-transit-gateways --filters Name=state,Values=pending,available,modifying --query "TransitGateways[].[State,$name]"
+  row "$f" free "Resolver rule, not one AWS made" --region "$r" route53resolver list-resolver-rules --query 'ResolverRules[?OwnerId!=`Route 53 Resolver`].[RuleType,Name]'
+  row "$f" free "Resolver query log configuration" --region "$r" route53resolver list-resolver-query-log-configs --query 'ResolverQueryLogConfigs[].[Status,Name]'
+  row "$f" free "Resource share" --region "$r" ram get-resource-shares --resource-owner SELF --resource-share-status ACTIVE --query 'resourceShares[].[name]'
   row "$f" free "Security group, not a default one" --region "$r" ec2 describe-security-groups --query 'SecurityGroups[?GroupName!=`default`].[GroupName]'
   row "$f" free "Network interface" --region "$r" ec2 describe-network-interfaces --query 'NetworkInterfaces[].[InterfaceType,Status,Description]'
   row "$f" free "Flow log" --region "$r" ec2 describe-flow-logs --query 'FlowLogs[].[LogDestinationType,TrafficType]'

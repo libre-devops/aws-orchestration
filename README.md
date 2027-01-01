@@ -353,9 +353,10 @@ to its state bucket, `TF_WORKSPACE=dev just plan events`, `TF_WORKSPACE=dev just
 Stacks and module tests in the workload account are built to be destroyed. The **Leftovers** workflow
 checks that they were: every morning, and on demand, it looks in every Region the account has enabled
 for what is billed while it exists (instances, NAT gateways, addresses, load balancers, VPN
-connections, interface endpoints, volumes, snapshots, keys, secrets, databases, Route 53 hosted zones
-and health checks) and fails when it finds any. It also lists
-what has no charge but should have gone with a stack. It only reads, and prints kinds and names, never
+connections, VPC endpoints other than gateway ones, Resolver endpoints, transit gateway attachments,
+resource gateways, volumes, snapshots, keys, secrets, databases, Route 53 hosted zones and health
+checks) and fails when it finds any. It also lists what has no charge but should have gone with a
+stack. It only reads, and prints kinds and names, never
 ids. Signed in yourself, `just leftovers` runs the same [script](./scripts/leftovers.sh).
 
 ## Validate policy
