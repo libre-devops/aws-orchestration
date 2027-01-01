@@ -38,7 +38,7 @@ sweep_region() {
   row "$f" billed "Elastic IP address" --region "$r" ec2 describe-addresses --query "Addresses[].[Domain,$name]"
   row "$f" billed "Load balancer" --region "$r" elbv2 describe-load-balancers --query 'LoadBalancers[].[Type,LoadBalancerName]'
   row "$f" billed "VPN connection" --region "$r" ec2 describe-vpn-connections --filters Name=state,Values=pending,available --query "VpnConnections[].[State,$name]"
-  row "$f" billed "VPC endpoint, not a gateway one" --region "$r" ec2 describe-vpc-endpoints --filters Name=vpc-endpoint-type,Values=Interface,GatewayLoadBalancer,Resource,ServiceNetwork --query "VpcEndpoints[].[VpcEndpointType,State,$name]"
+  row "$f" billed "VPC endpoint, not a gateway one" --region "$r" ec2 describe-vpc-endpoints --query "VpcEndpoints[?VpcEndpointType!=\`Gateway\`].[VpcEndpointType,State,$name]"
   row "$f" billed "Resolver endpoint" --region "$r" route53resolver list-resolver-endpoints --query 'ResolverEndpoints[].[Direction,Status,Name]'
   row "$f" billed "Transit gateway attachment" --region "$r" ec2 describe-transit-gateway-attachments --filters Name=state,Values=initiating,pendingAcceptance,pending,available,modifying --query "TransitGatewayAttachments[].[ResourceType,State,$name]"
   # Counted as billed until a live run has shown what one costs.
