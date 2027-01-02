@@ -72,6 +72,9 @@ locals {
   self_signed = local.certificate_id == null
   zones       = slice(data.aws_availability_zones.available.names, 0, 2)
 
+  # A private subnet in each zone. What runs in them, and their route table, go by these names.
+  private_subnet_names = ["private-a", "private-b"]
+
   # Everything the stack names has "web" in its name, so it never meets a module's own test in the
   # same account. The names of a load balancer and of a target group are up to 32 characters.
   stem             = "${var.short}-${var.loc}-${terraform.workspace}-web"
@@ -84,6 +87,8 @@ locals {
   logs_bucket      = "s3-${local.stem}-logs"
   eip_name         = "eip-${local.stem}-nat-001"
   nat_name         = "nat-${local.stem}-001"
+  public_table     = "rt-${local.stem}-public-001"
+  private_table    = "rt-${local.stem}-private-001"
   flow_log_name    = "fl-${local.stem}-001"
 
   # AWS refuses a group name that begins sg-, so these begin secgrp-.
@@ -101,7 +106,7 @@ locals {
 
   vpc_id          = module.vpc.ids[local.vpc_name]
   vpc_cidr        = module.vpc.cidr_blocks[local.vpc_name]
-  private_subnets = module.vpc.subnet_ids_by_route_table["${local.vpc_name}/private"]
+  private_subnets = [for name in local.private_subnet_names : module.vpc.subnet_ids["${local.vpc_name}/${name}"]]
 
   logs_bucket_arn = "arn:${data.aws_partition.current.partition}:s3:::${local.logs_bucket}"
 
@@ -211,32 +216,59 @@ module "s3" {
 # gateway that is the private subnets' way out.
 module "vpc" {
   source  = "libre-devops/vpc/aws"
-  version = "~> 6.1"
+  version = "~> 6.2"
 
   region = local.region
   tags   = module.tags.tags
 
   vpcs = {
     (local.vpc_name) = {
-      cidr_block = local.network.cidr_block
+      cidr_block       = local.network.cidr_block
+      internet_gateway = local.nat
 
       subnets = merge(
         {
-          "private-a" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 0), availability_zone = local.zones[0], route_table = "private", timeouts = local.probe_interface_timeouts }
-          "private-b" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 1), availability_zone = local.zones[1], route_table = "private", timeouts = local.probe_interface_timeouts }
+          for index, name in local.private_subnet_names : name => {
+            cidr_block        = cidrsubnet(local.network.cidr_block, 8, index)
+            availability_zone = local.zones[index]
+            timeouts          = local.probe_interface_timeouts
+          }
         },
         {
           for name, subnet in {
-            "public-a" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 100), availability_zone = local.zones[0], route_table = "public" }
+            "public-a" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 100), availability_zone = local.zones[0] }
           } : name => subnet if local.nat
         },
       )
+    }
+  }
+}
 
-      # With egress = nat the NAT gateway's module writes the private route table's way out.
-      route_tables = merge(
-        { private = {} },
-        { for name, table in { public = { internet_gateway = true } } : name => table if local.nat },
-      )
+# With egress = nat: the public route table leads to the internet gateway, for the NAT gateway and
+# nothing else, and the NAT gateway's module writes the private one's way out. With egress = endpoints
+# no subnet needs a route, so they stay on the VPC's main route table, which is kept empty.
+module "route_table" {
+  count = local.nat ? 1 : 0
+
+  source  = "libre-devops/route-table/aws"
+  version = "~> 6.0"
+
+  region = local.region
+  tags   = module.tags.tags
+
+  route_tables = {
+    (local.private_table) = {
+      vpc_id              = local.vpc_id
+      subnet_associations = { for name in local.private_subnet_names : name => module.vpc.subnet_ids["${local.vpc_name}/${name}"] }
+    }
+
+    (local.public_table) = {
+      vpc_id              = local.vpc_id
+      subnet_associations = { "public-a" = module.vpc.subnet_ids["${local.vpc_name}/public-a"] }
+
+      routes = {
+        internet = { destination_cidr_block = "0.0.0.0/0", gateway_id = module.vpc.internet_gateway_ids[local.vpc_name] }
+      }
     }
   }
 }
@@ -271,7 +303,7 @@ module "nat_gateway" {
     (local.nat_name) = {
       subnet_id       = module.vpc.subnet_ids["${local.vpc_name}/public-a"]
       allocation_id   = module.elastic_ip[0].allocation_ids[local.eip_name]
-      route_table_ids = { private = module.vpc.route_table_ids["${local.vpc_name}/private"] }
+      route_table_ids = { private = module.route_table[0].ids[local.private_table] }
     }
   }
 
@@ -597,7 +629,7 @@ module "autoscaling_group" {
 
   # The way to Systems Manager, the role's policies and the greeting have to be there when the first
   # instance starts.
-  depends_on = [module.vpc, module.nat_gateway, module.vpc_endpoint, module.security_group, module.iam_role, module.ssm_parameter]
+  depends_on = [module.vpc, module.route_table, module.nat_gateway, module.vpc_endpoint, module.security_group, module.iam_role, module.ssm_parameter]
 }
 
 # The probe is one file of Python with nothing to install.

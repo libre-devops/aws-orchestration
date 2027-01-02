@@ -25,7 +25,7 @@ provider "registry.terraform.io/ansible/ansible" {
 
 provider "registry.terraform.io/hashicorp/aws" {
   version     = "6.75.0"
-  constraints = ">= 6.0.0, >= 6.29.0, >= 6.48.0, >= 6.53.0, >= 6.56.0, >= 6.74.0, < 7.0.0"
+  constraints = ">= 6.0.0, >= 6.24.0, >= 6.29.0, >= 6.33.0, >= 6.47.0, >= 6.48.0, >= 6.53.0, >= 6.56.0, >= 6.74.0, < 7.0.0"
   hashes = [
     "h1:/FPftqWq3R9DtdAAJ4i5E9xT6H8i1VIrvueU4alm0EY=",
     "zh:116da9e475b3ea531f3bece1554acd8cd0ef3818df67101306be80873d835d7e",

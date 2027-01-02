@@ -107,6 +107,7 @@ key and, unless you ask for a NAT gateway, no way out of the VPC at all.
 |-----------|------|
 | A VPC with two private subnets in two Availability Zones | [terraform-aws-vpc](https://github.com/libre-devops/terraform-aws-vpc) |
 | Its flow logs, to the bucket below | [terraform-aws-flow-log](https://github.com/libre-devops/terraform-aws-flow-log) |
+| With `network.egress = nat`, a route table for the private subnets and one for the NAT gateway's subnet | [terraform-aws-route-table](https://github.com/libre-devops/terraform-aws-route-table) |
 | With `network.egress = nat`, a NAT gateway and its address | [terraform-aws-nat-gateway](https://github.com/libre-devops/terraform-aws-nat-gateway), [terraform-aws-elastic-ip](https://github.com/libre-devops/terraform-aws-elastic-ip) |
 | Interface endpoints for AWS Systems Manager, which take only this account's credentials | [terraform-aws-vpc-endpoint](https://github.com/libre-devops/terraform-aws-vpc-endpoint) |
 | Four security groups, each letting through only what the next one needs | [terraform-aws-security-group](https://github.com/libre-devops/terraform-aws-security-group) |
@@ -196,6 +197,7 @@ carries, which the apply opens and closes.
 | It builds | With |
 |-----------|------|
 | A VPC with two private subnets in two Availability Zones | [terraform-aws-vpc](https://github.com/libre-devops/terraform-aws-vpc) |
+| A route table for the private subnets and one for the NAT gateway's subnet | [terraform-aws-route-table](https://github.com/libre-devops/terraform-aws-route-table) |
 | A NAT gateway as their way out, and its address | [terraform-aws-nat-gateway](https://github.com/libre-devops/terraform-aws-nat-gateway), [terraform-aws-elastic-ip](https://github.com/libre-devops/terraform-aws-elastic-ip) |
 | Its flow logs, to the bucket below | [terraform-aws-flow-log](https://github.com/libre-devops/terraform-aws-flow-log) |
 | One security group, which lets nothing in | [terraform-aws-security-group](https://github.com/libre-devops/terraform-aws-security-group) |
@@ -385,6 +387,7 @@ with placeholder account numbers. Signed in yourself, `just validate-policy <fil
 | Azure role definition and role assignment | Permission set and account assignment | |
 | Azure subscriptions | AWS accounts | |
 | Virtual network, subnets and NSG flow logs | VPC, subnets and VPC flow logs | |
+| Route table | Route table | A subnet with none of its own is on the VPC's main route table, which the stacks leave empty. |
 | Network security group | Security group | A security group belongs to a network interface, not to a subnet. |
 | Private endpoint | Interface VPC endpoint (AWS PrivateLink) | |
 | Virtual machine scale set | EC2 Auto Scaling group with a launch template | |

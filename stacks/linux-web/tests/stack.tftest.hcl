@@ -74,9 +74,31 @@ mock_provider "aws" {
     }
   }
 
-  mock_resource "aws_subnet" {
+  # Each subnet has an id of its own: the route table module refuses one subnet on two tables.
+  override_resource {
+    target = module.vpc.aws_subnet.this["vpc-ldo-euw2-default-web-001/private-a"]
+    values = { id = "subnet-0123456789abcdef0" }
+  }
+
+  override_resource {
+    target = module.vpc.aws_subnet.this["vpc-ldo-euw2-default-web-001/private-b"]
+    values = { id = "subnet-0123456789abcdef1" }
+  }
+
+  override_resource {
+    target = module.vpc.aws_subnet.this["vpc-ldo-euw2-default-web-001/public-a"]
+    values = { id = "subnet-0123456789abcdef2" }
+  }
+
+  mock_resource "aws_internet_gateway" {
     defaults = {
-      id = "subnet-0123456789abcdef0"
+      id = "igw-0123456789abcdef0"
+    }
+  }
+
+  mock_resource "aws_route_table" {
+    defaults = {
+      id = "rtb-0123456789abcdef0"
     }
   }
 
@@ -215,6 +237,11 @@ run "committed_config" {
   }
 
   assert {
+    condition     = length(module.route_table) == 0 && length(module.vpc.route_table_association_ids) == 0
+    error_message = "With endpoints every subnet should stay on the VPC's main route table, which has no way out."
+  }
+
+  assert {
     condition     = length(module.flow_log.ids) == 1
     error_message = "The VPC should have a flow log."
   }
@@ -300,6 +327,16 @@ run "every_key" {
   assert {
     condition     = length(module.nat_gateway[0].ids) == 1 && length(module.vpc.internet_gateway_ids) == 1
     error_message = "With egress = nat there should be one NAT gateway and an internet gateway."
+  }
+
+  assert {
+    condition     = sort(keys(module.route_table[0].ids)) == tolist(["rt-ldo-euw2-default-web-private-001", "rt-ldo-euw2-default-web-public-001"]) && length(module.route_table[0].association_ids) == 3
+    error_message = "With egress = nat there should be a private and a public route table, with every subnet on one of them."
+  }
+
+  assert {
+    condition     = keys(module.route_table[0].route_ids) == ["rt-ldo-euw2-default-web-public-001/internet"] && length(module.nat_gateway[0].route_ids) == 1
+    error_message = "The public route table should lead to the internet gateway, and the private one to the NAT gateway."
   }
 
   assert {

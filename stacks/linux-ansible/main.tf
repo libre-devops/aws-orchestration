@@ -76,6 +76,8 @@ locals {
   logs_bucket   = "s3-${local.stem}-logs"
   eip_name      = "eip-${local.stem}-nat-001"
   nat_name      = "nat-${local.stem}-001"
+  public_table  = "rt-${local.stem}-public-001"
+  private_table = "rt-${local.stem}-private-001"
   flow_log_name = "fl-${local.stem}-001"
   server_role   = "role-${var.short}-${terraform.workspace}-ansible-servers"
   server_names  = { for name in keys(local.servers) : name => "ec2-${local.stem}-${name}" }
@@ -183,25 +185,50 @@ module "s3" {
 # their way out: to Systems Manager, and to the package repositories the roles install from.
 module "vpc" {
   source  = "libre-devops/vpc/aws"
-  version = "~> 6.1"
+  version = "~> 6.2"
 
   region = local.region
   tags   = module.tags.tags
 
   vpcs = {
     (local.vpc_name) = {
-      cidr_block = local.network.cidr_block
+      cidr_block       = local.network.cidr_block
+      internet_gateway = true
 
       subnets = {
-        "private-a" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 0), availability_zone = local.zones[0], route_table = "private" }
-        "private-b" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 1), availability_zone = local.zones[1], route_table = "private" }
-        "public-a"  = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 100), availability_zone = local.zones[0], route_table = "public" }
+        "private-a" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 0), availability_zone = local.zones[0] }
+        "private-b" = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 1), availability_zone = local.zones[1] }
+        "public-a"  = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 100), availability_zone = local.zones[0] }
       }
+    }
+  }
+}
 
-      # The NAT gateway's module writes the private route table's way out.
-      route_tables = {
-        private = {}
-        public  = { internet_gateway = true }
+# The public route table leads to the internet gateway, for the NAT gateway and nothing else. The
+# NAT gateway's module writes the private one's way out.
+module "route_table" {
+  source  = "libre-devops/route-table/aws"
+  version = "~> 6.0"
+
+  region = local.region
+  tags   = module.tags.tags
+
+  route_tables = {
+    (local.private_table) = {
+      vpc_id = local.vpc_id
+
+      subnet_associations = {
+        "private-a" = module.vpc.subnet_ids["${local.vpc_name}/private-a"]
+        "private-b" = module.vpc.subnet_ids["${local.vpc_name}/private-b"]
+      }
+    }
+
+    (local.public_table) = {
+      vpc_id              = local.vpc_id
+      subnet_associations = { "public-a" = module.vpc.subnet_ids["${local.vpc_name}/public-a"] }
+
+      routes = {
+        internet = { destination_cidr_block = "0.0.0.0/0", gateway_id = module.vpc.internet_gateway_ids[local.vpc_name] }
       }
     }
   }
@@ -232,7 +259,7 @@ module "nat_gateway" {
     (local.nat_name) = {
       subnet_id       = module.vpc.subnet_ids["${local.vpc_name}/public-a"]
       allocation_id   = module.elastic_ip.allocation_ids[local.eip_name]
-      route_table_ids = { private = module.vpc.route_table_ids["${local.vpc_name}/private"] }
+      route_table_ids = { private = module.route_table.ids[local.private_table] }
     }
   }
 
@@ -325,7 +352,7 @@ module "ec2_instance" {
   }
 
   # The way out and the role's policy have to be there when SSM Agent first starts.
-  depends_on = [module.vpc, module.nat_gateway, module.security_group, module.iam_role]
+  depends_on = [module.vpc, module.route_table, module.nat_gateway, module.security_group, module.iam_role]
 }
 
 # The session: open for the length of the apply, and only when configure is true.
