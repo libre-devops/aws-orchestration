@@ -3,8 +3,6 @@
 # reach them through an SSH session that AWS Systems Manager Session Manager carries: the apply
 # opens it, runs the roles and closes it.
 
-data "aws_caller_identity" "current" {}
-
 data "aws_partition" "current" {}
 
 # The zones of the Region that every account has: Local Zones, which are opted in to, are left out.
@@ -73,31 +71,20 @@ locals {
 
   # Everything the stack names has "ansible" in its name, so it never meets another stack or a
   # module's own test in the same account.
-  stem         = "${var.short}-${var.loc}-${terraform.workspace}-ansible"
-  vpc_name     = "vpc-${local.stem}-001"
-  logs_bucket  = "s3-${local.stem}-logs"
-  server_role  = "role-${var.short}-${terraform.workspace}-ansible-servers"
-  server_names = { for name in keys(local.servers) : name => "ec2-${local.stem}-${name}" }
+  stem          = "${var.short}-${var.loc}-${terraform.workspace}-ansible"
+  vpc_name      = "vpc-${local.stem}-001"
+  logs_bucket   = "s3-${local.stem}-logs"
+  eip_name      = "eip-${local.stem}-nat-001"
+  nat_name      = "nat-${local.stem}-001"
+  flow_log_name = "fl-${local.stem}-001"
+  server_role   = "role-${var.short}-${terraform.workspace}-ansible-servers"
+  server_names  = { for name in keys(local.servers) : name => "ec2-${local.stem}-${name}" }
 
   # AWS refuses a group name that begins sg-, so this one begins secgrp-.
   server_group = "secgrp-${local.stem}-servers"
 
   vpc_id          = module.vpc.ids[local.vpc_name]
   logs_bucket_arn = "arn:${data.aws_partition.current.partition}:s3:::${local.logs_bucket}"
-
-  # Who delivers the flow logs: the log delivery service, for this account and Region only.
-  flow_log_source = [
-    {
-      test     = "StringEquals"
-      variable = "aws:SourceAccount"
-      values   = [data.aws_caller_identity.current.account_id]
-    },
-    {
-      test     = "ArnLike"
-      variable = "aws:SourceArn"
-      values   = ["arn:${data.aws_partition.current.partition}:logs:${local.region}:${data.aws_caller_identity.current.account_id}:*"]
-    },
-  ]
 }
 
 # The settings as the stack reads them, so that a plan shows what the YAML came to, and a value
@@ -181,22 +168,7 @@ module "s3" {
     (local.logs_bucket) = {
       force_destroy = !local.protected
 
-      policy_statements = [
-        {
-          sid        = "AWSLogDeliveryWrite"
-          actions    = ["s3:PutObject"]
-          resources  = ["${local.logs_bucket_arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/*"]
-          principals = [{ type = "Service", identifiers = ["delivery.logs.amazonaws.com"] }]
-          conditions = concat(local.flow_log_source, [{ test = "StringEquals", variable = "s3:x-amz-acl", values = ["bucket-owner-full-control"] }])
-        },
-        {
-          sid        = "AWSLogDeliveryAclCheck"
-          actions    = ["s3:GetBucketAcl"]
-          resources  = [local.logs_bucket_arn]
-          principals = [{ type = "Service", identifiers = ["delivery.logs.amazonaws.com"] }]
-          conditions = local.flow_log_source
-        },
-      ]
+      policy_statements = module.flow_log.bucket_policy_statements[local.flow_log_name]
 
       lifecycle_rules = [{
         id                            = "expire-logs"
@@ -211,7 +183,7 @@ module "s3" {
 # their way out: to Systems Manager, and to the package repositories the roles install from.
 module "vpc" {
   source  = "libre-devops/vpc/aws"
-  version = "~> 6.0"
+  version = "~> 6.1"
 
   region = local.region
   tags   = module.tags.tags
@@ -226,21 +198,67 @@ module "vpc" {
         "public-a"  = { cidr_block = cidrsubnet(local.network.cidr_block, 8, 100), availability_zone = local.zones[0], route_table = "public" }
       }
 
+      # The NAT gateway's module writes the private route table's way out.
       route_tables = {
-        private = { nat_gateway = "egress" }
+        private = {}
         public  = { internet_gateway = true }
-      }
-
-      nat_gateways = { egress = { subnet = "public-a" } }
-
-      flow_logs = {
-        s3 = { log_destination = module.s3.arns[local.logs_bucket] }
       }
     }
   }
+}
 
-  # The flow log needs the bucket's policy as well as the bucket, and only the bucket is a reference.
-  depends_on = [module.s3]
+# The address that the servers are seen from, as a resource of its own: it outlives the gateway.
+module "elastic_ip" {
+  source  = "libre-devops/elastic-ip/aws"
+  version = "~> 6.0"
+
+  region = local.region
+  tags   = module.tags.tags
+
+  elastic_ips = {
+    (local.eip_name) = { purpose = "Way out of ${local.nat_name}" }
+  }
+}
+
+# One public NAT gateway in the public subnet, and the private route table's route to it.
+module "nat_gateway" {
+  source  = "libre-devops/nat-gateway/aws"
+  version = "~> 6.0"
+
+  region = local.region
+  tags   = module.tags.tags
+
+  nat_gateways = {
+    (local.nat_name) = {
+      subnet_id       = module.vpc.subnet_ids["${local.vpc_name}/public-a"]
+      allocation_id   = module.elastic_ip.allocation_ids[local.eip_name]
+      route_table_ids = { private = module.vpc.route_table_ids["${local.vpc_name}/private"] }
+    }
+  }
+
+  # AWS refuses the gateway until the internet gateway is there, and keeps that one while this one is.
+  depends_on = [module.vpc]
+}
+
+# Every connection of the VPC, accepted or refused, to the logs bucket. The bucket's ARN is written
+# from its name, because the bucket's policy comes from this module: wait_for has the flow log wait
+# for the bucket and that policy.
+module "flow_log" {
+  source  = "libre-devops/flow-log/aws"
+  version = "~> 6.0"
+
+  region = local.region
+  tags   = module.tags.tags
+
+  flow_logs = {
+    (local.flow_log_name) = {
+      vpc_id               = local.vpc_id
+      log_destination      = local.logs_bucket_arn
+      log_destination_type = "s3"
+    }
+  }
+
+  wait_for = module.s3.policies
 }
 
 # Nothing comes in: SSM Agent connects out to Systems Manager, and a session arrives that way.
@@ -307,7 +325,7 @@ module "ec2_instance" {
   }
 
   # The way out and the role's policy have to be there when SSM Agent first starts.
-  depends_on = [module.vpc, module.security_group, module.iam_role]
+  depends_on = [module.vpc, module.nat_gateway, module.security_group, module.iam_role]
 }
 
 # The session: open for the length of the apply, and only when configure is true.

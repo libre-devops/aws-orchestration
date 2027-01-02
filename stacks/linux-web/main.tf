@@ -82,6 +82,9 @@ locals {
   certificate_name = "acm-${local.stem}-001"
   probe_name       = "lambda-${local.stem}-probe"
   logs_bucket      = "s3-${local.stem}-logs"
+  eip_name         = "eip-${local.stem}-nat-001"
+  nat_name         = "nat-${local.stem}-001"
+  flow_log_name    = "fl-${local.stem}-001"
 
   # AWS refuses a group name that begins sg-, so these begin secgrp-.
   groups = {
@@ -101,20 +104,6 @@ locals {
   private_subnets = module.vpc.subnet_ids_by_route_table["${local.vpc_name}/private"]
 
   logs_bucket_arn = "arn:${data.aws_partition.current.partition}:s3:::${local.logs_bucket}"
-
-  # Who delivers the flow logs: the log delivery service, for this account and Region only.
-  flow_log_source = [
-    {
-      test     = "StringEquals"
-      variable = "aws:SourceAccount"
-      values   = [data.aws_caller_identity.current.account_id]
-    },
-    {
-      test     = "ArnLike"
-      variable = "aws:SourceArn"
-      values   = ["arn:${data.aws_partition.current.partition}:logs:${local.region}:${data.aws_caller_identity.current.account_id}:*"]
-    },
-  ]
 
   # Lambda needs up to 20 minutes to delete the network interfaces of a function in a VPC, and
   # until then the subnets and the probe's security group cannot be deleted. The provider gives a
@@ -195,21 +184,7 @@ module "s3" {
     (local.logs_bucket) = {
       force_destroy = !local.protected
 
-      policy_statements = [
-        {
-          sid        = "AWSLogDeliveryWrite"
-          actions    = ["s3:PutObject"]
-          resources  = ["${local.logs_bucket_arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/*"]
-          principals = [{ type = "Service", identifiers = ["delivery.logs.amazonaws.com"] }]
-          conditions = concat(local.flow_log_source, [{ test = "StringEquals", variable = "s3:x-amz-acl", values = ["bucket-owner-full-control"] }])
-        },
-        {
-          sid        = "AWSLogDeliveryAclCheck"
-          actions    = ["s3:GetBucketAcl"]
-          resources  = [local.logs_bucket_arn]
-          principals = [{ type = "Service", identifiers = ["delivery.logs.amazonaws.com"] }]
-          conditions = local.flow_log_source
-        },
+      policy_statements = concat(module.flow_log.bucket_policy_statements[local.flow_log_name], [
         {
           sid        = "LoadBalancerAccessLogs"
           actions    = ["s3:PutObject"]
@@ -221,7 +196,7 @@ module "s3" {
             values   = ["arn:${data.aws_partition.current.partition}:elasticloadbalancing:${local.region}:${data.aws_caller_identity.current.account_id}:loadbalancer/*"]
           }]
         },
-      ]
+      ])
 
       lifecycle_rules = [{
         id                            = "expire-logs"
@@ -236,7 +211,7 @@ module "s3" {
 # gateway that is the private subnets' way out.
 module "vpc" {
   source  = "libre-devops/vpc/aws"
-  version = "~> 6.0"
+  version = "~> 6.1"
 
   region = local.region
   tags   = module.tags.tags
@@ -257,21 +232,72 @@ module "vpc" {
         },
       )
 
+      # With egress = nat the NAT gateway's module writes the private route table's way out.
       route_tables = merge(
-        { private = { nat_gateway = local.nat ? "egress" : null } },
+        { private = {} },
         { for name, table in { public = { internet_gateway = true } } : name => table if local.nat },
       )
+    }
+  }
+}
 
-      nat_gateways = { for name, gateway in { egress = { subnet = "public-a" } } : name => gateway if local.nat }
+# With egress = nat: the address that the servers are seen from, as a resource of its own.
+module "elastic_ip" {
+  count = local.nat ? 1 : 0
 
-      flow_logs = {
-        s3 = { log_destination = module.s3.arns[local.logs_bucket] }
-      }
+  source  = "libre-devops/elastic-ip/aws"
+  version = "~> 6.0"
+
+  region = local.region
+  tags   = module.tags.tags
+
+  elastic_ips = {
+    (local.eip_name) = { purpose = "Way out of ${local.nat_name}" }
+  }
+}
+
+# With egress = nat: one public NAT gateway in the public subnet, and the private route table's
+# route to it.
+module "nat_gateway" {
+  count = local.nat ? 1 : 0
+
+  source  = "libre-devops/nat-gateway/aws"
+  version = "~> 6.0"
+
+  region = local.region
+  tags   = module.tags.tags
+
+  nat_gateways = {
+    (local.nat_name) = {
+      subnet_id       = module.vpc.subnet_ids["${local.vpc_name}/public-a"]
+      allocation_id   = module.elastic_ip[0].allocation_ids[local.eip_name]
+      route_table_ids = { private = module.vpc.route_table_ids["${local.vpc_name}/private"] }
     }
   }
 
-  # The flow log needs the bucket's policy as well as the bucket, and only the bucket is a reference.
-  depends_on = [module.s3]
+  # AWS refuses the gateway until the internet gateway is there, and keeps that one while this one is.
+  depends_on = [module.vpc]
+}
+
+# Every connection of the VPC, accepted or refused, to the logs bucket. The bucket's ARN is written
+# from its name, because the bucket's policy comes from this module: wait_for has the flow log wait
+# for the bucket and that policy.
+module "flow_log" {
+  source  = "libre-devops/flow-log/aws"
+  version = "~> 6.0"
+
+  region = local.region
+  tags   = module.tags.tags
+
+  flow_logs = {
+    (local.flow_log_name) = {
+      vpc_id               = local.vpc_id
+      log_destination      = local.logs_bucket_arn
+      log_destination_type = "s3"
+    }
+  }
+
+  wait_for = module.s3.policies
 }
 
 # Each group lets through only what the next one needs. Nothing comes in from outside the VPC.
@@ -571,7 +597,7 @@ module "autoscaling_group" {
 
   # The way to Systems Manager, the role's policies and the greeting have to be there when the first
   # instance starts.
-  depends_on = [module.vpc, module.vpc_endpoint, module.security_group, module.iam_role, module.ssm_parameter]
+  depends_on = [module.vpc, module.nat_gateway, module.vpc_endpoint, module.security_group, module.iam_role, module.ssm_parameter]
 }
 
 # The probe is one file of Python with nothing to install.

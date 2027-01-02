@@ -151,7 +151,7 @@ run "committed_config" {
   }
 
   assert {
-    condition     = length(module.vpc.nat_gateway_ids) == 1 && length(module.vpc.flow_log_ids) == 1
+    condition     = length(module.nat_gateway.ids) == 1 && length(module.flow_log.ids) == 1
     error_message = "The VPC should have one NAT gateway and a flow log."
   }
 

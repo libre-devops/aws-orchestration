@@ -210,12 +210,12 @@ run "committed_config" {
   }
 
   assert {
-    condition     = length(module.vpc.nat_gateway_ids) == 0 && length(module.vpc.internet_gateway_ids) == 0
+    condition     = length(module.nat_gateway) == 0 && length(module.vpc.internet_gateway_ids) == 0
     error_message = "With endpoints there should be no NAT gateway and no internet gateway."
   }
 
   assert {
-    condition     = length(module.vpc.flow_log_ids) == 1
+    condition     = length(module.flow_log.ids) == 1
     error_message = "The VPC should have a flow log."
   }
 
@@ -298,7 +298,7 @@ run "every_key" {
   }
 
   assert {
-    condition     = length(module.vpc.nat_gateway_ids) == 1 && length(module.vpc.internet_gateway_ids) == 1
+    condition     = length(module.nat_gateway[0].ids) == 1 && length(module.vpc.internet_gateway_ids) == 1
     error_message = "With egress = nat there should be one NAT gateway and an internet gateway."
   }
 

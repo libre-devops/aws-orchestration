@@ -105,7 +105,9 @@ key and, unless you ask for a NAT gateway, no way out of the VPC at all.
 
 | It builds | With |
 |-----------|------|
-| A VPC with two private subnets in two Availability Zones, and its flow logs | [terraform-aws-vpc](https://github.com/libre-devops/terraform-aws-vpc) |
+| A VPC with two private subnets in two Availability Zones | [terraform-aws-vpc](https://github.com/libre-devops/terraform-aws-vpc) |
+| Its flow logs, to the bucket below | [terraform-aws-flow-log](https://github.com/libre-devops/terraform-aws-flow-log) |
+| With `network.egress = nat`, a NAT gateway and its address | [terraform-aws-nat-gateway](https://github.com/libre-devops/terraform-aws-nat-gateway), [terraform-aws-elastic-ip](https://github.com/libre-devops/terraform-aws-elastic-ip) |
 | Interface endpoints for AWS Systems Manager, which take only this account's credentials | [terraform-aws-vpc-endpoint](https://github.com/libre-devops/terraform-aws-vpc-endpoint) |
 | Four security groups, each letting through only what the next one needs | [terraform-aws-security-group](https://github.com/libre-devops/terraform-aws-security-group) |
 | An Auto Scaling group of Amazon Linux 2023 instances that follows their CPU | [terraform-aws-autoscaling-group](https://github.com/libre-devops/terraform-aws-autoscaling-group) |
@@ -193,7 +195,9 @@ carries, which the apply opens and closes.
 
 | It builds | With |
 |-----------|------|
-| A VPC with two private subnets in two Availability Zones, a NAT gateway as their way out, and its flow logs | [terraform-aws-vpc](https://github.com/libre-devops/terraform-aws-vpc) |
+| A VPC with two private subnets in two Availability Zones | [terraform-aws-vpc](https://github.com/libre-devops/terraform-aws-vpc) |
+| A NAT gateway as their way out, and its address | [terraform-aws-nat-gateway](https://github.com/libre-devops/terraform-aws-nat-gateway), [terraform-aws-elastic-ip](https://github.com/libre-devops/terraform-aws-elastic-ip) |
+| Its flow logs, to the bucket below | [terraform-aws-flow-log](https://github.com/libre-devops/terraform-aws-flow-log) |
 | One security group, which lets nothing in | [terraform-aws-security-group](https://github.com/libre-devops/terraform-aws-security-group) |
 | The servers, each with the operating system, instance type and zone the YAML gives it | [terraform-aws-ec2-instance](https://github.com/libre-devops/terraform-aws-ec2-instance) |
 | Their images: the newest one of each operating system for the processor of the instance type, or the one you name | [terraform-aws-ami-calculator](https://github.com/libre-devops/terraform-aws-ami-calculator) |
