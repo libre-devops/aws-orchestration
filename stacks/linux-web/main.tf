@@ -543,6 +543,7 @@ module "autoscaling_group" {
         instance_type          = local.fleet.instance_type
         vpc_security_group_ids = [module.security_group.ids[local.groups.instances]]
         iam_instance_profile   = module.iam_role.instance_profile_names[local.instance_role]
+        role                   = { create = false }
 
         # Given, so that nothing about the image has to be read while other parts of the stack change.
         root_block_device = { device_name = module.ami.root_device_names["fleet"] }
@@ -592,6 +593,7 @@ module "lambda_function" {
     (local.probe_name) = {
       description    = "Asks the load balancer of the web service for its page."
       role_arn       = module.iam_role.arns[local.probe_role]
+      role           = { create = false }
       filename       = data.archive_file.probe.output_path
       runtime        = "python3.14"
       handler        = "probe.handler"

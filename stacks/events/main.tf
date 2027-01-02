@@ -262,6 +262,7 @@ module "lambda_function" {
     (local.function_name) = {
       description    = "Writes down each event that EventBridge hands it."
       role_arn       = module.iam_role.arns[local.function_role]
+      role           = { create = false }
       filename       = data.archive_file.handler.output_path
       runtime        = "python3.14"
       handler        = "handler.handler"

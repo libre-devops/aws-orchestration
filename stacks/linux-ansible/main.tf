@@ -300,6 +300,7 @@ module "ec2_instance" {
       subnet_id               = module.vpc.subnet_ids["${local.vpc_name}/private-${server.zone == "b" ? "b" : "a"}"]
       vpc_security_group_ids  = [module.security_group.ids[local.server_group]]
       iam_instance_profile    = module.iam_role.instance_profile_names[local.server_role]
+      role                    = { create = false }
       disable_api_termination = local.protected
       tags                    = { Server = name }
     }
